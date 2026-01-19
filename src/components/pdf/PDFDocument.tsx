@@ -1,0 +1,447 @@
+import {
+  Document,
+  Page,
+  Text,
+  View,
+  StyleSheet,
+  Svg,
+  Line,
+  Rect,
+  Circle,
+} from '@react-pdf/renderer';
+import type { LeadSheet, Measure as MeasureType } from '../../types';
+import { getRecommendedVoicing, type ChordPosition } from '../../lib/guitar';
+
+const styles = StyleSheet.create({
+  page: {
+    padding: 40,
+    fontFamily: 'Helvetica',
+  },
+  header: {
+    marginBottom: 10,
+    borderBottom: '1pt solid #333',
+    paddingBottom: 10,
+  },
+  title: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    marginBottom: 8,
+  },
+  metadata: {
+    flexDirection: 'row',
+    gap: 20,
+    fontSize: 12,
+    color: '#666',
+  },
+  diagramsSection: {
+    marginTop: 10,
+    marginBottom: 20,
+    paddingTop: 10,
+  },
+  diagramsTitle: {
+    fontSize: 12,
+    fontWeight: 'bold',
+    marginBottom: 10,
+  },
+  diagramsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 15,
+  },
+  diagramContainer: {
+    alignItems: 'center',
+    width: 80,
+  },
+  diagramTitle: {
+    fontSize: 10,
+    fontWeight: 'bold',
+    marginBottom: 5,
+  },
+  staffNotation: {
+    marginTop: 20,
+  },
+});
+
+interface PDFDocumentProps {
+  leadSheet: LeadSheet;
+}
+
+export function LeadSheetPDFDocument({ leadSheet }: PDFDocumentProps) {
+  const uniqueChords = getUniqueChordNames(leadSheet.measures);
+
+  return (
+    <Document>
+      <Page size="LETTER" style={styles.page}>
+        {/* Header */}
+        <View style={styles.header}>
+          <Text style={styles.title}>{leadSheet.title}</Text>
+          <View style={styles.metadata}>
+            <Text>Key: {leadSheet.keySignature}</Text>
+            <Text>
+              Time: {leadSheet.timeSignature.beats}/{leadSheet.timeSignature.noteValue}
+            </Text>
+          </View>
+        </View>
+
+        {/* Chord Diagrams Legend */}
+        {uniqueChords.length > 0 && (
+          <View style={styles.diagramsSection}>
+            <Text style={styles.diagramsTitle}>Chord Diagrams</Text>
+            <View style={styles.diagramsGrid}>
+              {uniqueChords.map((chordName) => (
+                <View key={chordName} style={styles.diagramContainer}>
+                  <Text style={styles.diagramTitle}>{chordName}</Text>
+                  <PDFChordDiagram chordName={chordName} />
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+
+        {/* Staff Notation */}
+        <View style={styles.staffNotation}>
+          <PDFStaffNotation leadSheet={leadSheet} />
+        </View>
+      </Page>
+    </Document>
+  );
+}
+
+// Staff notation constants
+const STAFF = {
+  MEASURES_PER_SYSTEM: 4,
+  MEASURE_WIDTH: 120,
+  STAFF_HEIGHT: 80,
+  SYSTEM_SPACING: 100,
+  LINE_SPACING: 8,
+  MARGIN_LEFT: 10,
+};
+
+function PDFStaffNotation({ leadSheet }: { leadSheet: LeadSheet }) {
+  const totalSystems = Math.ceil(leadSheet.measures.length / STAFF.MEASURES_PER_SYSTEM);
+
+  return (
+    <View>
+      {Array.from({ length: totalSystems }).map((_, systemIndex) => {
+        const startMeasure = systemIndex * STAFF.MEASURES_PER_SYSTEM;
+        const endMeasure = Math.min(startMeasure + STAFF.MEASURES_PER_SYSTEM, leadSheet.measures.length);
+        const systemMeasures = leadSheet.measures.slice(startMeasure, endMeasure);
+
+        return (
+          <View key={systemIndex} style={{ marginBottom: 20 }}>
+            <PDFStaffSystem
+              measures={systemMeasures}
+              systemIndex={systemIndex}
+              startMeasureIndex={startMeasure}
+              leadSheet={leadSheet}
+            />
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function PDFStaffSystem({
+  measures,
+  startMeasureIndex,
+  leadSheet,
+}: {
+  measures: MeasureType[];
+  systemIndex: number;
+  startMeasureIndex: number;
+  leadSheet: LeadSheet;
+}) {
+  const yOffset = 0;
+
+  return (
+    <Svg height={STAFF.STAFF_HEIGHT} width={500}>
+      {/* Render staff lines */}
+      {Array.from({ length: 5 }).map((_, lineIndex) => {
+        const y = yOffset + 25 + lineIndex * STAFF.LINE_SPACING;
+        return (
+          <Line
+            key={`staff-line-${lineIndex}`}
+            x1={STAFF.MARGIN_LEFT}
+            y1={y}
+            x2={STAFF.MARGIN_LEFT + measures.length * STAFF.MEASURE_WIDTH}
+            y2={y}
+            stroke="#000"
+            strokeWidth={0.5}
+          />
+        );
+      })}
+
+      {/* Render measures */}
+      {measures.map((measure, measureIndex) => {
+        const globalIndex = startMeasureIndex + measureIndex;
+        const x = STAFF.MARGIN_LEFT + measureIndex * STAFF.MEASURE_WIDTH;
+        const isFirst = globalIndex === 0;
+        const isLast = globalIndex === leadSheet.measures.length - 1;
+
+        return (
+          <PDFMeasureStaff
+            key={measure.id}
+            measure={measure}
+            x={x}
+            y={yOffset}
+            isFirst={isFirst}
+            isLast={isLast}
+            leadSheet={leadSheet}
+          />
+        );
+      })}
+    </Svg>
+  );
+}
+
+function PDFMeasureStaff({
+  measure,
+  x,
+  y,
+  isFirst,
+  isLast,
+  leadSheet,
+}: {
+  measure: MeasureType;
+  x: number;
+  y: number;
+  isFirst: boolean;
+  isLast: boolean;
+  leadSheet: LeadSheet;
+}) {
+  const staffTop = y + 25;
+  const staffBottom = staffTop + 4 * STAFF.LINE_SPACING;
+
+  return (
+    <>
+      {/* Bar line at start of measure */}
+      <Line
+        x1={x}
+        y1={staffTop}
+        x2={x}
+        y2={staffBottom}
+        stroke="#000"
+        strokeWidth={isFirst ? 1.5 : 0.5}
+      />
+
+      {/* Bar line at end of measure */}
+      {isLast && (
+        <>
+          <Line
+            x1={x + STAFF.MEASURE_WIDTH - 3}
+            y1={staffTop}
+            x2={x + STAFF.MEASURE_WIDTH - 3}
+            y2={staffBottom}
+            stroke="#000"
+            strokeWidth={0.5}
+          />
+          <Line
+            x1={x + STAFF.MEASURE_WIDTH}
+            y1={staffTop}
+            x2={x + STAFF.MEASURE_WIDTH}
+            y2={staffBottom}
+            stroke="#000"
+            strokeWidth={1.5}
+          />
+        </>
+      )}
+
+      {/* Render treble clef symbol on first measure */}
+      {isFirst && (
+        <Text
+          x={x + 5}
+          y={staffTop + 28}
+          style={{ fontSize: 32, fontFamily: 'Helvetica' }}
+        >
+          𝄞
+        </Text>
+      )}
+
+      {/* Key signature */}
+      {isFirst && renderKeySignature(x + 25, staffTop, leadSheet.keySignature)}
+
+      {/* Time signature */}
+      {isFirst && (
+        <>
+          <Text
+            x={x + 45}
+            y={staffTop + 10}
+            style={{ fontSize: 12, fontWeight: 'bold' }}
+          >
+            {leadSheet.timeSignature.beats}
+          </Text>
+          <Text
+            x={x + 45}
+            y={staffTop + 25}
+            style={{ fontSize: 12, fontWeight: 'bold' }}
+          >
+            {leadSheet.timeSignature.noteValue}
+          </Text>
+        </>
+      )}
+
+      {/* Chord symbols above staff */}
+      {measure.chords.map((chord, chordIndex) => {
+        const startBeat = measure.chords
+          .slice(0, chordIndex)
+          .reduce((sum, c) => sum + c.beats, 0);
+        const beatRatio = startBeat / leadSheet.timeSignature.beats;
+        const chordX = x + 10 + beatRatio * (STAFF.MEASURE_WIDTH - 20);
+
+        return (
+          <Text
+            key={chord.id}
+            x={chordX}
+            y={staffTop - 10}
+            style={{ fontSize: 11, fontWeight: 'bold' }}
+          >
+            {chord.name}
+          </Text>
+        );
+      })}
+    </>
+  );
+}
+
+function renderKeySignature(x: number, staffTop: number, keySignature: string) {
+  // Simple key signature rendering (sharps/flats)
+  const sharpKeys: Record<string, number> = { G: 1, D: 2, A: 3, E: 4, B: 5, 'F#': 6 };
+  const flatKeys: Record<string, number> = { F: 1, Bb: 2, Eb: 3, Ab: 4, Db: 5, Gb: 6 };
+
+  if (sharpKeys[keySignature]) {
+    return (
+      <Text x={x} y={staffTop + 5} style={{ fontSize: 16 }}>
+        ♯
+      </Text>
+    );
+  } else if (flatKeys[keySignature]) {
+    return (
+      <Text x={x} y={staffTop + 15} style={{ fontSize: 16 }}>
+        ♭
+      </Text>
+    );
+  }
+  return null;
+}
+
+function PDFChordDiagram({ chordName }: { chordName: string }) {
+  const position = getRecommendedVoicing(chordName);
+
+  if (!position) {
+    return (
+      <View style={{ width: 60, height: 70, justifyContent: 'center', alignItems: 'center' }}>
+        <Text style={{ fontSize: 8, color: '#999' }}>N/A</Text>
+      </View>
+    );
+  }
+
+  return <ChordDiagramSvg position={position} />;
+}
+
+function ChordDiagramSvg({ position }: { position: ChordPosition }) {
+  const width = 60;
+  const height = 75;
+  const padding = 8;
+  const stringSpacing = (width - padding * 2) / 5;
+  const fretCount = 4;
+
+  const stringX = (i: number) => padding + i * stringSpacing;
+  const fretY = (i: number) => padding + 12 + i * ((height - padding - 20) / fretCount);
+
+  return (
+    <Svg width={width} height={height}>
+      {/* Nut or position indicator */}
+      {position.baseFret === 1 ? (
+        <Rect x={padding} y={fretY(0) - 2} width={width - padding * 2} height={3} fill="#333" />
+      ) : (
+        <Text
+          x={2}
+          y={fretY(0) + 8}
+          style={{ fontSize: 8 }}
+        >
+          {position.baseFret}
+        </Text>
+      )}
+
+      {/* Fret lines */}
+      {Array.from({ length: fretCount + 1 }).map((_, i) => (
+        <Line
+          key={`fret-${i}`}
+          x1={padding}
+          y1={fretY(i)}
+          x2={width - padding}
+          y2={fretY(i)}
+          stroke="#333"
+          strokeWidth={0.5}
+        />
+      ))}
+
+      {/* String lines */}
+      {Array.from({ length: 6 }).map((_, i) => (
+        <Line
+          key={`string-${i}`}
+          x1={stringX(i)}
+          y1={fretY(0)}
+          x2={stringX(i)}
+          y2={fretY(fretCount)}
+          stroke="#333"
+          strokeWidth={0.5}
+        />
+      ))}
+
+      {/* Finger positions */}
+      {position.frets.map((fret, stringIdx) => {
+        const x = stringX(5 - stringIdx);
+        if (fret === -1) {
+          // Muted string (X)
+          return (
+            <Text
+              key={`x-${stringIdx}`}
+              x={x - 3}
+              y={fretY(0) - 3}
+              style={{ fontSize: 8 }}
+            >
+              x
+            </Text>
+          );
+        }
+        if (fret === 0) {
+          // Open string (O)
+          return (
+            <Circle
+              key={`o-${stringIdx}`}
+              cx={x}
+              cy={fretY(0) - 5}
+              r={3}
+              stroke="#333"
+              strokeWidth={0.5}
+              fill="none"
+            />
+          );
+        }
+        // Fretted note
+        const y = fretY(fret - 0.5);
+        return (
+          <Circle
+            key={`dot-${stringIdx}`}
+            cx={x}
+            cy={y}
+            r={4}
+            fill="#333"
+          />
+        );
+      })}
+    </Svg>
+  );
+}
+
+function getUniqueChordNames(measures: MeasureType[]): string[] {
+  const names = new Set<string>();
+  for (const measure of measures) {
+    for (const chord of measure.chords) {
+      names.add(chord.name);
+    }
+  }
+  return Array.from(names);
+}
