@@ -12,6 +12,7 @@
   "dependencies": {
     "@react-pdf/renderer": "^4.3.2",
     "@tombatossals/chords-db": "^0.5.1",
+    "joy-con-webhid": "^0.11.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "svguitar": "^2.5.0",
@@ -25,6 +26,8 @@
     "@types/node": "^24.10.1",
     "@types/react": "^19.2.5",
     "@types/react-dom": "^19.2.3",
+    "@types/w3c-web-hid": "^1.0.7",
+    "@types/webmidi": "^2.1.0",
     "@vitejs/plugin-react": "^5.1.1",
     "eslint": "^9.39.1",
     "eslint-plugin-react-hooks": "^7.0.1",

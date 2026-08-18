@@ -7,12 +7,16 @@ import { ExportButton } from './components/pdf';
 import { StaffRenderer } from './components/notation/StaffRenderer';
 import { ChordLegend } from './components/notation/ChordLegend';
 import { useFileOperations } from './hooks';
+import { InstrumentView } from './instrument/InstrumentView';
 import { useLeadSheetStore } from './store/leadSheetStore';
+
+type AppView = 'leadsheet' | 'instrument';
 
 const AUTOSAVE_KEY = 'leadsheet-autosave';
 const VOICING_STATE_KEY = 'leadsheet-voicing-state';
 
 function App() {
+  const [view, setView] = useState<AppView>('leadsheet');
   const [selectedChord, setSelectedChord] = useState<string | null>(null);
   const [voicingState, setVoicingState] = useState<Record<string, number>>({});
 
@@ -75,78 +79,105 @@ function App() {
   return (
     <div className="min-h-screen bg-gray-100 flex flex-col">
       <Header />
-      <div className="bg-gray-50 border-b border-gray-200 px-6 py-2">
-        <div className="flex items-center gap-2 flex-wrap">
+      <nav className="flex gap-1 border-b border-gray-200 bg-white px-6">
+        {([
+          ['leadsheet', 'Lead Sheet'],
+          ['instrument', 'Joy-Con Instrument'],
+        ] as [AppView, string][]).map(([id, label]) => (
           <button
-            onClick={addMeasure}
-            className="px-3 py-1.5 text-sm bg-white border border-gray-300 rounded hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            key={id}
+            onClick={() => setView(id)}
+            className={`-mb-px border-b-2 px-3 py-2 text-sm transition-colors ${
+              view === id
+                ? 'border-blue-500 font-medium text-blue-600'
+                : 'border-transparent text-gray-500 hover:text-gray-800'
+            }`}
           >
-            + Add Measure
+            {label}
           </button>
+        ))}
+      </nav>
 
-          <div className="w-px h-6 bg-gray-300 mx-2" />
+      {view === 'leadsheet' ? (
+        <>
+        <div className="bg-gray-50 border-b border-gray-200 px-6 py-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              onClick={addMeasure}
+              className="px-3 py-1.5 text-sm bg-white border border-gray-300 rounded hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              + Add Measure
+            </button>
 
-          <button
-            onClick={saveFile}
-            className="px-3 py-1.5 text-sm bg-white border border-gray-300 rounded hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            Save
-          </button>
+            <div className="w-px h-6 bg-gray-300 mx-2" />
 
-          <button
-            onClick={loadFile}
-            className="px-3 py-1.5 text-sm bg-white border border-gray-300 rounded hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            Load
-          </button>
+            <button
+              onClick={saveFile}
+              className="px-3 py-1.5 text-sm bg-white border border-gray-300 rounded hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              Save
+            </button>
 
-          <ExportButton />
+            <button
+              onClick={loadFile}
+              className="px-3 py-1.5 text-sm bg-white border border-gray-300 rounded hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              Load
+            </button>
 
-          <div className="flex-1" />
+            <ExportButton />
 
-          <button
-            onClick={handleNew}
-            className="px-3 py-1.5 text-sm text-red-600 bg-white border border-red-300 rounded hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-500"
-          >
-            New
-          </button>
+            <div className="flex-1" />
+
+            <button
+              onClick={handleNew}
+              className="px-3 py-1.5 text-sm text-red-600 bg-white border border-red-300 rounded hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-500"
+            >
+              New
+            </button>
+          </div>
         </div>
-      </div>
 
-      <div className="flex-1 flex">
-        {/* Main content area */}
-        <div className="flex-1 flex flex-col">
-          {/* Voice and text input */}
-          <div className="bg-white border-b border-gray-200 px-6 py-4">
-            <div className="flex flex-col gap-4">
-              <div className="flex items-center gap-4 flex-wrap">
-                <VoiceInput />
-                <TranscriptDisplay />
+        <div className="flex-1 flex">
+          {/* Main content area */}
+          <div className="flex-1 flex flex-col">
+            {/* Voice and text input */}
+            <div className="bg-white border-b border-gray-200 px-6 py-4">
+              <div className="flex flex-col gap-4">
+                <div className="flex items-center gap-4 flex-wrap">
+                  <VoiceInput />
+                  <TranscriptDisplay />
+                </div>
+                <ChordInput />
               </div>
-              <ChordInput />
+            </div>
+
+            {/* Lead sheet staff notation */}
+            <div className="flex-1 overflow-auto p-6">
+              <ChordLegend
+                measures={leadSheet.measures}
+                voicingState={voicingState}
+                onVoicingChange={handleVoicingChange}
+              />
+              <StaffRenderer leadSheet={leadSheet} />
             </div>
           </div>
 
-          {/* Lead sheet staff notation */}
-          <div className="flex-1 overflow-auto p-6">
-            <ChordLegend
-              measures={leadSheet.measures}
+          {/* Chord diagrams sidebar */}
+          <div className="w-80 bg-white border-l border-gray-200 overflow-auto">
+            <ChordDiagramPanel
               voicingState={voicingState}
               onVoicingChange={handleVoicingChange}
+              selectedChord={selectedChord}
             />
-            <StaffRenderer leadSheet={leadSheet} />
           </div>
         </div>
-
-        {/* Chord diagrams sidebar */}
-        <div className="w-80 bg-white border-l border-gray-200 overflow-auto">
-          <ChordDiagramPanel
-            voicingState={voicingState}
-            onVoicingChange={handleVoicingChange}
-            selectedChord={selectedChord}
-          />
+        </>
+      ) : (
+        <div className="flex-1 overflow-auto">
+          <InstrumentView />
         </div>
-      </div>
+      )}
     </div>
   );
 }

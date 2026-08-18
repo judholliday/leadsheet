@@ -44,6 +44,87 @@ A lead sheet is a simplified form of musical notation used by musicians to commu
 ### Time Signatures
 - 4/4, 3/4, 2/4, 6/8
 
+## Joy-Con Instrument
+
+A second mode in the same app (the **Joy-Con Instrument** tab) turns Nintendo Switch
+Joy-Cons into a playable instrument. It is self-contained and shares no state with the
+lead sheet editor.
+
+### Requirements
+
+- **Chrome or Edge.** The controllers are driven over WebHID, which Firefox and Safari
+  do not implement. The app detects this and says so rather than failing silently.
+- **Switch 1 Joy-Cons**, paired over Bluetooth. Switch 2 Joy-Cons changed the protocol
+  and are not supported.
+
+### Connecting
+
+1. Hold the small sync button on the Joy-Con rail until the lights run.
+2. Pair it in the operating system's Bluetooth settings.
+3. Open the Joy-Con Instrument tab and click **Connect a Joy-Con**, then pick it from
+   the browser prompt.
+
+Granting access is remembered, so on later visits the controller is picked up
+automatically without the prompt. Player LEDs light to show which controller is which,
+and both Joy-Cons can be connected at once for two-handed playing.
+
+### Playing
+
+| Control | Effect |
+| --- | --- |
+| Four face buttons | Scale degrees 1-4 |
+| SR (or L / R) | Shift up four degrees, giving a full octave from four buttons |
+| SL (or ZL / ZR) | Sustain, like a piano pedal |
+| − / + | Octave down / up |
+| Stick left/right | Pitch bend |
+| Stick up/down | Filter brightness |
+| Tilt | Vibrato depth |
+| Flick as you press | Note velocity |
+
+Buttons ascend around the button diamond (bottom, left, top, right) on both Joy-Cons, so
+the fingering transfers between hands.
+
+### Sound output
+
+Two outputs that can run together:
+
+- **Built-in synth** - a Web Audio polyphonic synth (two detuned oscillators, a resonant
+  lowpass with a velocity-driven filter envelope, and an ADSR), with presets for pluck,
+  pad, lead, bass, and bell sounds.
+- **Web MIDI** - sends notes, pitch bend, and CC to any MIDI destination, so the
+  controllers can drive a DAW or hardware synth. Needs a virtual port: IAC Driver on
+  macOS, loopMIDI on Windows, ALSA or JACK on Linux.
+
+### Structure
+
+```
+src/instrument/
+├── InstrumentView.tsx           # Layout for the instrument tab
+├── types.ts                     # Normalized controller model
+├── hooks/
+│   └── useInstrument.ts         # Ties controllers, mapping, and outputs together
+├── lib/
+│   ├── joycon/
+│   │   ├── connection.ts        # WebHID lifecycle and controller adoption
+│   │   └── normalize.ts         # Raw packets to a normalized snapshot
+│   ├── audio/synth.ts           # Web Audio polyphonic synth
+│   ├── midi/                    # Web MIDI port and sink adapter
+│   ├── music/scales.ts          # Scales and degree-to-pitch maths
+│   └── mapping/engine.ts        # Controller input to musical events
+└── components/                  # Connect, keymap, live input, and sound panels
+```
+
+Notes on the design worth knowing before changing it:
+
+- The `joy-con-webhid` driver attaches `navigator.hid` listeners as an import side
+  effect, so it is imported **dynamically** and only after WebHID is confirmed present.
+  A static import would blank the whole app in unsupported browsers.
+- The driver only auto-adopts already-paired controllers on `DOMContentLoaded`, which
+  has passed by the time React mounts. `JoyConHub.start()` adopts them instead.
+- Controller packets reach the synth synchronously; the live input display samples them
+  on a 30fps timer so React never renders between a button press and its note.
+
+
 ## Getting Started
 
 ### Prerequisites
@@ -232,7 +313,7 @@ Chord diagrams use @tombatossals/chords-db:
 
 - No melody note input (staff displays chords only)
 - No lyrics support
-- No playback functionality
+- No playback of the lead sheet itself (the Joy-Con instrument is independent of it)
 - Single staff per system (no multi-instrument)
 - Voice recognition requires browser support (Web Speech API)
 
