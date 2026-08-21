@@ -47,7 +47,7 @@ A lead sheet is a simplified form of musical notation used by musicians to commu
 ## Joy-Con Instrument
 
 A second mode in the same app (the **Joy-Con Instrument** tab) turns Nintendo Switch
-Joy-Cons into a playable instrument. It is self-contained and shares no state with the
+Joy-Cons into playable instruments. It is self-contained and shares no state with the
 lead sheet editor.
 
 ### Requirements
@@ -65,35 +65,46 @@ lead sheet editor.
    the browser prompt.
 
 Granting access is remembered, so on later visits the controller is picked up
-automatically without the prompt. Player LEDs light to show which controller is which,
-and both Joy-Cons can be connected at once for two-handed playing.
+automatically without the prompt.
 
-### Playing
+### Instruments
 
-| Control | Effect |
+Each controller is assigned an instrument **independently**, so one hand can play drums
+while the other plays the synth. By default the left Joy-Con starts on drum pads and the
+right on the melodic synth. Switch either from the on-screen picker, or on the hardware
+with **Home** (right Joy-Con) / **Capture** (left) - the player LEDs show which
+instrument that hand is holding.
+
+| Instrument | How it plays |
 | --- | --- |
-| Four face buttons | Scale degrees 1-4 |
-| SR (or L / R) | Shift up four degrees, giving a full octave from four buttons |
-| SL (or ZL / ZR) | Sustain, like a piano pedal |
-| − / + | Octave down / up |
-| Stick left/right | Pitch bend |
-| Stick up/down | Filter brightness |
-| Tilt | Vibrato depth |
-| Flick as you press | Note velocity |
+| **Drum pads** | Four face buttons are drum pads; SR gives a second row of four. |
+| **Air drums** | Strike downward to hit; roll left and right to choose the drum. |
+| **Melodic synth** | Face buttons play scale degrees; stick bends, tilt adds vibrato. |
 
-Buttons ascend around the button diamond (bottom, left, top, right) on both Joy-Cons, so
-the fingering transfers between hands.
+Shared across all three: **SR / L / R** shifts to the second row or register,
+**flicking as you trigger** sets velocity, and rumble ticks on every hit.
+
+Melodic-only: **SL / ZL / ZR** sustain, **−/+** shift octave, **stick** bends pitch and
+opens the filter, **tilt** adds vibrato.
+
+### Tuning the air drums
+
+Air drums need calibrating against how you actually swing, so the **Air** tab shows live
+motion energy next to the threshold that triggers a hit. Watch the meter while playing:
+lower the threshold if gentle swings are missed, raise it if you get phantom hits, and
+widen the zones if you keep hitting the wrong drum.
 
 ### Sound output
 
-Two outputs that can run together:
-
-- **Built-in synth** - a Web Audio polyphonic synth (two detuned oscillators, a resonant
-  lowpass with a velocity-driven filter envelope, and an ADSR), with presets for pluck,
-  pad, lead, bass, and bell sounds.
-- **Web MIDI** - sends notes, pitch bend, and CC to any MIDI destination, so the
-  controllers can drive a DAW or hardware synth. Needs a virtual port: IAC Driver on
-  macOS, loopMIDI on Windows, ALSA or JACK on Linux.
+- **Built-in synthesis.** Drums are synthesized in the 808 lineage - oscillators with
+  pitch drops for the skins, filtered noise for the metal - with per-voice levels and a
+  closed hat that chokes a ringing open hat. The melodic synth is two detuned
+  oscillators through a resonant lowpass with a velocity-driven filter envelope.
+  Every drum voice has a sample slot (`DrumKit.setSample`) that takes priority over
+  synthesis when filled, so adding samples later is a UI change rather than a rewrite.
+- **Web MIDI.** Mirrors everything played to a MIDI port: melody on channel 1, drums on
+  channel 10 using the General MIDI key map. Needs a virtual port - IAC Driver on macOS,
+  loopMIDI on Windows, ALSA or JACK on Linux.
 
 ### Structure
 
@@ -102,28 +113,49 @@ src/instrument/
 ├── InstrumentView.tsx           # Layout for the instrument tab
 ├── types.ts                     # Normalized controller model
 ├── hooks/
-│   └── useInstrument.ts         # Ties controllers, mapping, and outputs together
+│   └── useInstrument.ts         # Wires controllers, instruments, and outputs together
 ├── lib/
 │   ├── joycon/
 │   │   ├── connection.ts        # WebHID lifecycle and controller adoption
 │   │   └── normalize.ts         # Raw packets to a normalized snapshot
-│   ├── audio/synth.ts           # Web Audio polyphonic synth
-│   ├── midi/                    # Web MIDI port and sink adapter
-│   ├── music/scales.ts          # Scales and degree-to-pitch maths
-│   └── mapping/engine.ts        # Controller input to musical events
-└── components/                  # Connect, keymap, live input, and sound panels
+│   ├── audio/
+│   │   ├── engine.ts            # Shared AudioContext and master bus
+│   │   ├── drumKit.ts           # Synthesized drums, with sample slots
+│   │   └── synth.ts             # Polyphonic melodic synth
+│   ├── gesture/strikeDetector.ts  # Air-drum strike detection
+│   ├── instruments/             # Instrument interface and the three instruments
+│   ├── mapping/router.ts        # Per-controller instrument assignment
+│   ├── midi/                    # Web MIDI port and event mirror
+│   └── music/scales.ts          # Scales and degree-to-pitch maths
+└── components/                  # Connect, instruments, keymap, tuning, output panels
 ```
 
-Notes on the design worth knowing before changing it:
+### Design notes
 
-- The `joy-con-webhid` driver attaches `navigator.hid` listeners as an import side
-  effect, so it is imported **dynamically** and only after WebHID is confirmed present.
-  A static import would blank the whole app in unsupported browsers.
-- The driver only auto-adopts already-paired controllers on `DOMContentLoaded`, which
-  has passed by the time React mounts. `JoyConHub.start()` adopts them instead.
-- Controller packets reach the synth synchronously; the live input display samples them
-  on a 30fps timer so React never renders between a button press and its note.
+Worth knowing before changing any of this:
 
+- **Instruments split reading input from making sound.** `read()` turns a controller
+  packet into `InstrumentEvent`s; `render()` turns an event into audio. Keeping them
+  separate is what will let a looper record events and replay them through `render()` -
+  which means what gets recorded is the *performance*, not audio, so quantization can
+  stay non-destructive and a pattern can be replayed through a different instrument
+  than it was played on.
+- **One AudioContext and one HID hub per page**, held as module singletons. Both wrap
+  page-scoped resources, and it means a remount cannot open a second audio context or
+  double-wire a controller.
+- **`joy-con-webhid` attaches `navigator.hid` listeners as an import side effect**, so
+  it is imported dynamically and only after WebHID is confirmed present. A static import
+  would blank the whole app in Firefox and Safari.
+- **The driver only auto-adopts paired controllers on `DOMContentLoaded`**, which has
+  passed by the time React mounts, so `JoyConHub.start()` adopts them instead.
+- **Controller packets reach the audio path synchronously**; the live input display
+  samples them on a 30fps timer so React never renders between a hit and its sound.
+
+### Not built yet
+
+A looper is the intended next step: tap tempo and free-form recording, layered patterns
+switched as scenes, per-layer undo. The event-based instrument design above exists to
+support it.
 
 ## Getting Started
 

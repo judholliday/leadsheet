@@ -15,6 +15,9 @@ export const CC_MODULATION = 1;
 export const CC_CUTOFF = 74;
 export const CC_SUSTAIN = 64;
 
+/** General MIDI puts percussion on channel 10, which is index 9. */
+export const MIDI_DRUM_CHANNEL = 9;
+
 export interface MidiPortInfo {
   id: string;
   name: string;
@@ -23,7 +26,6 @@ export interface MidiPortInfo {
 export class MidiOutput {
   private access: WebMidi.MIDIAccess | null = null;
   private port: WebMidi.MIDIOutput | null = null;
-  private channel = 0;
   private bendRange: number;
 
   constructor(bendRange = 2) {
@@ -65,33 +67,35 @@ export class MidiOutput {
     this.bendRange = semitones;
   }
 
-  noteOn(midi: number, velocity: number): void {
+  noteOn(midi: number, velocity: number, channel = 0): void {
     const note = Math.max(0, Math.min(127, Math.round(midi)));
     const vel = Math.max(1, Math.min(127, Math.round(velocity * 127)));
-    this.port?.send([NOTE_ON | this.channel, note, vel]);
+    this.port?.send([NOTE_ON | (channel & 0x0f), note, vel]);
   }
 
-  noteOff(midi: number): void {
+  noteOff(midi: number, channel = 0): void {
     const note = Math.max(0, Math.min(127, Math.round(midi)));
-    this.port?.send([NOTE_OFF | this.channel, note, 0]);
+    this.port?.send([NOTE_OFF | (channel & 0x0f), note, 0]);
   }
 
   /** Pitch bend in semitones, encoded against the configured bend range. */
   pitchBend(semitones: number): void {
     const normalized = Math.max(-1, Math.min(1, semitones / this.bendRange));
     const value = Math.round(8192 + normalized * 8191);
-    this.port?.send([PITCH_BEND | this.channel, value & 0x7f, (value >> 7) & 0x7f]);
+    this.port?.send([PITCH_BEND | 0x00, value & 0x7f, (value >> 7) & 0x7f]);
   }
 
   controlChange(controller: number, value01: number): void {
     const value = Math.max(0, Math.min(127, Math.round(value01 * 127)));
-    this.port?.send([CONTROL_CHANGE | this.channel, controller, value]);
+    this.port?.send([CONTROL_CHANGE | 0x00, controller, value]);
   }
 
   allNotesOff(): void {
     // CC 123 (all notes off) plus an explicit sustain release, since some
     // receivers hold notes through a bare all-notes-off while sustain is up.
-    this.port?.send([CONTROL_CHANGE | this.channel, CC_SUSTAIN, 0]);
-    this.port?.send([CONTROL_CHANGE | this.channel, 123, 0]);
+    for (const channel of [0x00, MIDI_DRUM_CHANNEL]) {
+      this.port?.send([CONTROL_CHANGE | channel, CC_SUSTAIN, 0]);
+      this.port?.send([CONTROL_CHANGE | channel, 123, 0]);
+    }
   }
 }

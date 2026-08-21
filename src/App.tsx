@@ -174,7 +174,7 @@ function App() {
         </div>
         </>
       ) : (
-        <div className="flex-1 overflow-auto">
+        <div className="flex-1 overflow-auto bg-slate-900">
           <InstrumentView />
         </div>
       )}

@@ -12,6 +12,7 @@ interface JoyConLike {
   open(): Promise<void>;
   rumble(lowFrequency: number, highFrequency: number, amplitude: number): Promise<void>;
   setLED(index: number): Promise<void>;
+  setLEDState(state: number): Promise<void>;
   enableVibration(): Promise<void>;
   enableStandardFullMode(): Promise<void>;
   enableIMUMode(): Promise<void>;
@@ -53,9 +54,20 @@ export class JoyConHub {
   private nextId = 0;
   private pollTimer: number | null = null;
 
-  onPacket: ((snapshot: ControllerSnapshot) => void) | null = null;
-  onControllersChanged: ((controllers: ConnectedController[]) => void) | null = null;
-  onError: ((message: string) => void) | null = null;
+  private onPacket: ((snapshot: ControllerSnapshot) => void) | null = null;
+  private onControllersChanged: ((controllers: ConnectedController[]) => void) | null = null;
+  private onError: ((message: string) => void) | null = null;
+
+  /** Subscribe to controller output. Replaces any previous handlers. */
+  setHandlers(handlers: {
+    onPacket?: (snapshot: ControllerSnapshot) => void;
+    onControllersChanged?: (controllers: ConnectedController[]) => void;
+    onError?: (message: string) => void;
+  }): void {
+    this.onPacket = handlers.onPacket ?? null;
+    this.onControllersChanged = handlers.onControllersChanged ?? null;
+    this.onError = handlers.onError ?? null;
+  }
 
   private latestBattery = new Map<number, string | null>();
 
@@ -205,6 +217,17 @@ export class JoyConHub {
       battery: this.latestBattery.get(entry.id) ?? null,
     }));
     this.onControllersChanged?.(list);
+  }
+
+  /**
+   * Show which instrument a hand is holding on the player LEDs, so the
+   * mapping is visible on the hardware without looking at the screen.
+   */
+  indicate(controllerId: number, index: number): void {
+    for (const entry of this.wired.values()) {
+      if (entry.id !== controllerId) continue;
+      void entry.instance.setLEDState(1 << (index % 4)).catch(() => undefined);
+    }
   }
 
   /** Short haptic tick, used as note feedback. */

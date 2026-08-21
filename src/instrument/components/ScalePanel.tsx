@@ -1,4 +1,4 @@
-import type { MappingConfig, TiltAxis } from '../lib/mapping/engine';
+import type { MelodicConfig, TiltAxis } from '../lib/instruments/melodic';
 import { NOTE_NAMES, SCALES } from '../lib/music/scales';
 import { Panel, Select, Slider, Toggle } from './controls';
 
@@ -6,11 +6,11 @@ export function ScalePanel({
   mapping,
   onChange,
 }: {
-  mapping: MappingConfig;
-  onChange: (update: Partial<MappingConfig>) => void;
+  mapping: MelodicConfig;
+  onChange: (update: Partial<MelodicConfig>) => void;
 }) {
   return (
-    <Panel title="Notes" subtitle="What the buttons play and how motion shapes it.">
+    <Panel title="Synth notes" subtitle="What the buttons play and how motion shapes it.">
       <div className="grid grid-cols-2 gap-3">
         <Select
           label="Root"
@@ -98,12 +98,6 @@ export function ScalePanel({
             onChange={(value) => onChange({ tiltAxis: value })}
           />
         )}
-        <Toggle
-          label="Rumble on every note"
-          hint="Haptic feedback in the palm, useful for playing without looking."
-          checked={mapping.rumble}
-          onChange={(checked) => onChange({ rumble: checked })}
-        />
       </div>
     </Panel>
   );

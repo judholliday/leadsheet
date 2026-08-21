@@ -1,3 +1,4 @@
+import type { AudioEngine } from './engine';
 import { midiToFrequency } from '../music/scales';
 
 export interface SynthParams {
@@ -199,9 +200,9 @@ class Voice {
  * mapping layer can address them by controller and button.
  */
 export class PolySynth {
+  private engine: AudioEngine;
   private ctx: AudioContext;
   private master: GainNode;
-  private limiter: DynamicsCompressorNode;
   private vibratoOsc: OscillatorNode;
   private vibratoDepth: GainNode;
   private voices = new Map<string, Voice>();
@@ -211,23 +212,15 @@ export class PolySynth {
   private cutoffScale = 1;
   private sustainOn = false;
 
-  constructor() {
-    // `interactive` asks the browser for the smallest buffer it will give us,
-    // which is what keeps button-to-sound latency playable.
-    this.ctx = new AudioContext({ latencyHint: 'interactive' });
+  constructor(engine: AudioEngine) {
+    this.engine = engine;
+    this.ctx = engine.ctx;
 
+    // Own sub-mix into the shared master bus, so synth level is independent
+    // of the drums.
     this.master = this.ctx.createGain();
     this.master.gain.value = this.params.volume;
-
-    this.limiter = this.ctx.createDynamicsCompressor();
-    this.limiter.threshold.value = -8;
-    this.limiter.knee.value = 6;
-    this.limiter.ratio.value = 12;
-    this.limiter.attack.value = 0.003;
-    this.limiter.release.value = 0.15;
-
-    this.master.connect(this.limiter);
-    this.limiter.connect(this.ctx.destination);
+    this.master.connect(engine.master);
 
     this.vibratoOsc = this.ctx.createOscillator();
     this.vibratoOsc.frequency.value = 5.5;
@@ -247,7 +240,7 @@ export class PolySynth {
 
   /** Browsers start the context suspended until a user gesture resumes it. */
   async resume(): Promise<void> {
-    if (this.ctx.state !== 'running') await this.ctx.resume();
+    await this.engine.resume();
   }
 
   setParams(params: SynthParams): void {
@@ -324,9 +317,10 @@ export class PolySynth {
     for (const key of [...this.voices.keys()]) this.noteOff(key, true);
   }
 
-  async dispose(): Promise<void> {
+  /** Releases this synth's nodes. The shared context outlives it. */
+  dispose(): void {
     this.allNotesOff();
     this.vibratoOsc.stop();
-    await this.ctx.close();
+    this.master.disconnect();
   }
 }

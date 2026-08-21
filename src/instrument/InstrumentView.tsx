@@ -1,9 +1,24 @@
+import { useState } from 'react';
+import { AirDrumPanel } from './components/AirDrumPanel';
 import { ConnectPanel } from './components/ConnectPanel';
+import { DrumPanel } from './components/DrumPanel';
 import { InputMonitor } from './components/InputMonitor';
-import { MappingGuide } from './components/MappingGuide';
+import { InstrumentPicker } from './components/InstrumentPicker';
+import { KeymapPanel } from './components/KeymapPanel';
+import { OutputPanel } from './components/OutputPanel';
 import { ScalePanel } from './components/ScalePanel';
 import { SoundPanel } from './components/SoundPanel';
 import { useInstrument } from './hooks/useInstrument';
+import { zoneIndexFor } from './lib/instruments/airDrums';
+
+type SettingsTab = 'drums' | 'air' | 'synth' | 'output';
+
+const TABS: [SettingsTab, string][] = [
+  ['drums', 'Drums'],
+  ['air', 'Air'],
+  ['synth', 'Synth'],
+  ['output', 'Output'],
+];
 
 /**
  * Standalone Joy-Con instrument. Self-contained: it shares the app shell but
@@ -11,6 +26,28 @@ import { useInstrument } from './hooks/useInstrument';
  */
 export function InstrumentView() {
   const instrument = useInstrument();
+  const [tab, setTab] = useState<SettingsTab>('drums');
+
+  // Show the keymap for whichever hand played most recently, so it follows
+  // your attention rather than needing to be selected.
+  const focusedId = instrument.lastEvent?.event.controllerId ?? instrument.controllers[0]?.id ?? null;
+  const focused = instrument.controllers.find((item) => item.id === focusedId) ?? null;
+  const focusedInstrumentId = focusedId !== null ? (instrument.assignments[focusedId] ?? null) : null;
+  const focusedInfo = instrument.instruments.find((item) => item.id === focusedInstrumentId);
+  const focusedSnapshot = focusedId !== null ? (instrument.snapshots[focusedId] ?? null) : null;
+
+  // The controller currently on air drums drives the tuning panel's live meter.
+  const airControllerId = Object.entries(instrument.assignments).find(([, id]) => id === 'airDrums')?.[0];
+  const airSnapshot = airControllerId ? (instrument.snapshots[Number(airControllerId)] ?? null) : null;
+
+  const activeZone =
+    focusedInstrumentId === 'airDrums' && focusedSnapshot
+      ? zoneIndexFor(
+          focusedSnapshot.orientation.gamma,
+          instrument.airDrumConfig.zones.length,
+          instrument.airDrumConfig.zoneWidth,
+        )
+      : null;
 
   return (
     <div className="min-h-full bg-slate-900 p-6 text-slate-100">
@@ -18,7 +55,7 @@ export function InstrumentView() {
         <header className="mb-5">
           <h1 className="text-xl font-semibold">Joy-Con Instrument</h1>
           <p className="mt-1 text-sm text-slate-400">
-            Play scales with the face buttons, bend with the stick, and shape the tone by moving the controller.
+            Give each hand an instrument, then play with buttons or by striking in the air.
           </p>
         </header>
 
@@ -30,30 +67,85 @@ export function InstrumentView() {
               audioReady={instrument.audioReady}
               error={instrument.error}
               onConnect={() => void instrument.connect()}
-              onPanic={instrument.panic}
             />
-            <ScalePanel mapping={instrument.mapping} onChange={instrument.setMapping} />
+            <InstrumentPicker
+              controllers={instrument.controllers}
+              instruments={instrument.instruments}
+              assignments={instrument.assignments}
+              onAssign={instrument.setAssignment}
+            />
           </div>
 
           <div className="space-y-4">
-            <MappingGuide mapping={instrument.mapping} lastNote={instrument.lastNote} />
+            <KeymapPanel
+              instrumentId={focusedInstrumentId}
+              instrumentLabel={focusedInfo?.label ?? ''}
+              side={focused?.side ?? 'left'}
+              melodicConfig={instrument.melodicConfig}
+              drumPadConfig={instrument.drumPadConfig}
+              airDrumConfig={instrument.airDrumConfig}
+              activeZone={activeZone}
+              lastEvent={instrument.lastEvent}
+            />
             <InputMonitor controllers={instrument.controllers} snapshots={instrument.snapshots} />
           </div>
 
           <div className="space-y-4">
-            <SoundPanel
-              presetId={instrument.presetId}
-              synthParams={instrument.synthParams}
-              synthEnabled={instrument.synthEnabled}
-              midiSupported={instrument.midiSupported}
-              midiPorts={instrument.midiPorts}
-              midiPortId={instrument.midiPortId}
-              onPreset={instrument.applyPreset}
-              onParams={instrument.setSynthParams}
-              onSynthEnabled={instrument.setSynthEnabled}
-              onEnableMidi={() => void instrument.enableMidi()}
-              onSelectMidiPort={instrument.selectMidiPort}
-            />
+            <div className="flex gap-1 rounded-lg border border-slate-700 bg-slate-800/60 p-1">
+              {TABS.map(([id, label]) => (
+                <button
+                  key={id}
+                  onClick={() => setTab(id)}
+                  className={`flex-1 rounded px-2 py-1.5 text-xs transition-colors ${
+                    tab === id ? 'bg-emerald-500 font-medium text-slate-900' : 'text-slate-400 hover:text-slate-100'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {tab === 'drums' && (
+              <DrumPanel
+                config={instrument.drumPadConfig}
+                levels={instrument.drumLevels}
+                onChange={instrument.setDrumPadConfig}
+                onLevel={instrument.setDrumLevel}
+                onAudition={instrument.auditionDrum}
+              />
+            )}
+            {tab === 'air' && (
+              <AirDrumPanel
+                config={instrument.airDrumConfig}
+                snapshot={airSnapshot}
+                onChange={instrument.setAirDrumConfig}
+              />
+            )}
+            {tab === 'synth' && (
+              <>
+                <ScalePanel mapping={instrument.melodicConfig} onChange={instrument.setMelodicConfig} />
+                <SoundPanel
+                  presetId={instrument.presetId}
+                  synthParams={instrument.synthParams}
+                  onPreset={instrument.applyPreset}
+                  onParams={instrument.setSynthParams}
+                />
+              </>
+            )}
+            {tab === 'output' && (
+              <OutputPanel
+                masterVolume={instrument.masterVolume}
+                rumble={instrument.rumble}
+                midiSupported={instrument.midiSupported}
+                midiPorts={instrument.midiPorts}
+                midiPortId={instrument.midiPortId}
+                onMasterVolume={instrument.setMasterVolume}
+                onRumble={instrument.setRumble}
+                onEnableMidi={() => void instrument.enableMidi()}
+                onSelectMidiPort={instrument.selectMidiPort}
+                onPanic={instrument.panic}
+              />
+            )}
           </div>
         </div>
       </div>

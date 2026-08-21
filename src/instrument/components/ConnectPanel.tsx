@@ -7,14 +7,12 @@ export function ConnectPanel({
   audioReady,
   error,
   onConnect,
-  onPanic,
 }: {
   webHidSupported: boolean;
   controllers: ConnectedController[];
   audioReady: boolean;
   error: string | null;
   onConnect: () => void;
-  onPanic: () => void;
 }) {
   return (
     <Panel title="Controllers" subtitle="Joy-Cons connect over Bluetooth, then pair here via WebHID.">
@@ -31,12 +29,6 @@ export function ConnectPanel({
           className="rounded bg-emerald-500 px-3 py-1.5 text-sm font-medium text-slate-900 hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
         >
           Connect a Joy-Con
-        </button>
-        <button
-          onClick={onPanic}
-          className="rounded border border-slate-600 px-3 py-1.5 text-sm text-slate-200 hover:bg-slate-700"
-        >
-          All notes off
         </button>
       </div>
 

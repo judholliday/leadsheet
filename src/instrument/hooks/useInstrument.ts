@@ -1,100 +1,209 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { JoyConHub, isWebHidSupported } from '../lib/joycon/connection';
 import type { ConnectedController } from '../lib/joycon/connection';
-import { DEFAULT_MAPPING, MappingEngine } from '../lib/mapping/engine';
-import type { MappingConfig, NoteEvent } from '../lib/mapping/engine';
-import { DEFAULT_SYNTH_PARAMS, PolySynth, PRESETS } from '../lib/audio/synth';
+import { InstrumentRouter } from '../lib/mapping/router';
+import type { RoutedEvent } from '../lib/mapping/router';
+import { AudioEngine } from '../lib/audio/engine';
+import { DrumKit } from '../lib/audio/drumKit';
+import type { DrumVoiceId } from '../lib/audio/drumKit';
+import { DEFAULT_SYNTH_PARAMS, PRESETS, PolySynth } from '../lib/audio/synth';
 import type { SynthParams } from '../lib/audio/synth';
+import { DEFAULT_MELODIC, MelodicInstrument } from '../lib/instruments/melodic';
+import type { MelodicConfig } from '../lib/instruments/melodic';
+import { DEFAULT_DRUM_PADS, DrumPadsInstrument } from '../lib/instruments/drumPads';
+import type { DrumPadConfig } from '../lib/instruments/drumPads';
+import { AirDrumsInstrument, DEFAULT_AIR_DRUMS } from '../lib/instruments/airDrums';
+import type { AirDrumConfig } from '../lib/instruments/airDrums';
 import { MidiOutput } from '../lib/midi/output';
 import type { MidiPortInfo } from '../lib/midi/output';
-import { MidiSink } from '../lib/midi/sink';
+import { MidiEventSink } from '../lib/midi/sink';
 import type { ControllerSnapshot } from '../types';
 
-/** UI refresh rate for the live input monitor, independent of the audio path. */
+/** UI refresh rate for the live monitor, independent of the audio path. */
 const MONITOR_FPS = 30;
+
+export interface InstrumentInfo {
+  id: string;
+  label: string;
+  description: string;
+  motionDriven: boolean;
+}
+
+interface Rig {
+  engine: AudioEngine;
+  synth: PolySynth;
+  kit: DrumKit;
+  melodic: MelodicInstrument;
+  drumPads: DrumPadsInstrument;
+  airDrums: AirDrumsInstrument;
+  router: InstrumentRouter;
+}
+
+/**
+ * One rig and one hub per page.
+ *
+ * Both wrap inherently page-scoped resources - an AudioContext and the
+ * WebHID device wiring - so module scope is their natural lifetime. It also
+ * means a remount cannot open a second audio context or double-wire a
+ * controller.
+ */
+let sharedRig: Rig | null = null;
+let sharedHub: JoyConHub | null = null;
+
+function getRig(): Rig {
+  if (!sharedRig) sharedRig = createRig();
+  return sharedRig;
+}
+
+function getHub(): JoyConHub {
+  if (!sharedHub) sharedHub = new JoyConHub();
+  return sharedHub;
+}
+
+function createRig(): Rig {
+  const engine = new AudioEngine();
+  const synth = new PolySynth(engine);
+  const kit = new DrumKit(engine);
+
+  const drumPads = new DrumPadsInstrument(kit);
+  const airDrums = new AirDrumsInstrument(kit);
+  const melodic = new MelodicInstrument(synth);
+
+  const router = new InstrumentRouter();
+  // Registration order is also the order the controller's switch button cycles.
+  router.register(drumPads);
+  router.register(airDrums);
+  router.register(melodic);
+
+  return { engine, synth, kit, melodic, drumPads, airDrums, router };
+}
 
 export interface UseInstrumentResult {
   webHidSupported: boolean;
   midiSupported: boolean;
   controllers: ConnectedController[];
   snapshots: Record<number, ControllerSnapshot>;
-  lastNote: NoteEvent | null;
   audioReady: boolean;
   error: string | null;
-  mapping: MappingConfig;
+
+  instruments: InstrumentInfo[];
+  assignments: Record<number, string>;
+  setAssignment: (controllerId: number, instrumentId: string) => void;
+  lastEvent: RoutedEvent | null;
+
+  melodicConfig: MelodicConfig;
+  setMelodicConfig: (update: Partial<MelodicConfig>) => void;
+  drumPadConfig: DrumPadConfig;
+  setDrumPadConfig: (update: Partial<DrumPadConfig>) => void;
+  airDrumConfig: AirDrumConfig;
+  setAirDrumConfig: (update: Partial<AirDrumConfig>) => void;
+
   synthParams: SynthParams;
   presetId: string;
+  applyPreset: (id: string) => void;
+  setSynthParams: (update: Partial<SynthParams>) => void;
+  drumLevels: Record<string, number>;
+  setDrumLevel: (voice: DrumVoiceId, level: number) => void;
+  masterVolume: number;
+  setMasterVolume: (value: number) => void;
+  rumble: boolean;
+  setRumble: (value: boolean) => void;
+
   midiPorts: MidiPortInfo[];
   midiPortId: string | null;
-  synthEnabled: boolean;
-  connect: () => Promise<void>;
-  setMapping: (update: Partial<MappingConfig>) => void;
-  applyPreset: (presetId: string) => void;
-  setSynthParams: (update: Partial<SynthParams>) => void;
-  setSynthEnabled: (enabled: boolean) => void;
   enableMidi: () => Promise<void>;
   selectMidiPort: (id: string | null) => void;
+
+  connect: () => Promise<void>;
   panic: () => void;
+  /** Play a drum voice from the UI, for checking the kit without a controller. */
+  auditionDrum: (voice: DrumVoiceId) => void;
 }
 
 export function useInstrument(): UseInstrumentResult {
   const webHidSupported = useMemo(() => isWebHidSupported(), []);
   const midiSupported = useMemo(() => MidiOutput.isSupported(), []);
 
-  const hubRef = useRef<JoyConHub | null>(null);
-  const engineRef = useRef<MappingEngine | null>(null);
-  const synthRef = useRef<PolySynth | null>(null);
+  const rig = useMemo(() => getRig(), []);
+  const hub = useMemo(() => getHub(), []);
+
   const midiOutRef = useRef<MidiOutput | null>(null);
-  const midiSinkRef = useRef<MidiSink | null>(null);
+  const midiSinkRef = useRef<MidiEventSink | null>(null);
 
   const [controllers, setControllers] = useState<ConnectedController[]>([]);
   const [snapshots, setSnapshots] = useState<Record<number, ControllerSnapshot>>({});
-  const [lastNote, setLastNote] = useState<NoteEvent | null>(null);
   const [audioReady, setAudioReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [mapping, setMappingState] = useState<MappingConfig>(DEFAULT_MAPPING);
+  const [assignments, setAssignments] = useState<Record<number, string>>({});
+  const [lastEvent, setLastEvent] = useState<RoutedEvent | null>(null);
+
+  const [melodicConfig, setMelodicConfigState] = useState<MelodicConfig>(DEFAULT_MELODIC);
+  const [drumPadConfig, setDrumPadConfigState] = useState<DrumPadConfig>(DEFAULT_DRUM_PADS);
+  const [airDrumConfig, setAirDrumConfigState] = useState<AirDrumConfig>(DEFAULT_AIR_DRUMS);
   const [synthParams, setSynthParamsState] = useState<SynthParams>(DEFAULT_SYNTH_PARAMS);
   const [presetId, setPresetId] = useState('pluck');
+  const [drumLevels, setDrumLevelsState] = useState<Record<string, number>>({});
+  const [masterVolume, setMasterVolumeState] = useState(0.85);
+  const [rumble, setRumbleState] = useState(true);
+
   const [midiPorts, setMidiPorts] = useState<MidiPortInfo[]>([]);
   const [midiPortId, setMidiPortId] = useState<string | null>(null);
-  const [synthEnabled, setSynthEnabledState] = useState(true);
 
-  // Packets arrive at ~60Hz per controller. They reach the audio path
-  // synchronously, but the UI only samples them on a timer so React re-renders
-  // never sit between a button press and its note.
+  // Packets arrive at ~60Hz per controller and reach the audio path
+  // synchronously. The UI samples them on a timer instead, so React never
+  // renders between a hit and its sound.
   const pendingRef = useRef<Record<number, ControllerSnapshot>>({});
   const dirtyRef = useRef(false);
-
-  if (engineRef.current === null) engineRef.current = new MappingEngine();
-  if (hubRef.current === null) hubRef.current = new JoyConHub();
-
-  /** Rebuild the sink list whenever an output is toggled. */
-  const refreshSinks = useCallback(() => {
-    const engine = engineRef.current;
-    if (!engine) return;
-    const sinks = [];
-    if (synthEnabled && synthRef.current) sinks.push(synthRef.current);
-    if (midiSinkRef.current && midiOutRef.current?.selectedPortId) sinks.push(midiSinkRef.current);
-    engine.setSinks(sinks);
-  }, [synthEnabled]);
+  // Mirrored into refs so the packet callback can read the latest values
+  // without being re-registered on every settings change.
+  const rumbleRef = useRef(rumble);
+  const midiPortIdRef = useRef<string | null>(null);
 
   useEffect(() => {
-    const hub = hubRef.current;
-    const engine = engineRef.current;
-    if (!hub || !engine) return;
+    rumbleRef.current = rumble;
+  }, [rumble]);
 
-    hub.onControllersChanged = setControllers;
-    hub.onError = setError;
-    hub.onPacket = (snapshot) => {
-      engine.process(snapshot);
-      pendingRef.current[snapshot.id] = snapshot;
-      dirtyRef.current = true;
-    };
+  useEffect(() => {
+    midiPortIdRef.current = midiPortId;
+  }, [midiPortId]);
 
-    engine.onNote = (event) => {
-      setLastNote(event);
-      if (engine.getConfig().rumble) hub.pulse(event.controllerId);
-    };
+  const instruments = useMemo<InstrumentInfo[]>(
+    () =>
+      rig.router.list().map((item) => ({
+        id: item.id,
+        label: item.label,
+        description: item.description,
+        motionDriven: item.motionDriven,
+      })),
+    [rig],
+  );
+
+  useEffect(() => {
+    rig.router.setHandlers({
+      onEvent: (routed) => {
+        setLastEvent(routed);
+        if (midiPortIdRef.current) midiSinkRef.current?.handle(routed);
+        if (rumbleRef.current) hub.pulse(routed.event.controllerId, routed.event.kind === 'hit' ? 0.5 : 0.3);
+      },
+      onAssignmentChanged: (controllerId, instrumentId, index) => {
+        setAssignments((prev) => ({ ...prev, [controllerId]: instrumentId }));
+        hub.indicate(controllerId, index);
+      },
+    });
+
+    rig.melodic.setContinuousListener((bend, cutoffScale, modCents) => {
+      if (midiPortIdRef.current) midiSinkRef.current?.handleContinuous(bend, cutoffScale, modCents);
+    });
+
+    hub.setHandlers({
+      onControllersChanged: setControllers,
+      onError: setError,
+      onPacket: (snapshot) => {
+        rig.router.process(snapshot);
+        pendingRef.current[snapshot.id] = snapshot;
+        dirtyRef.current = true;
+      },
+    });
 
     if (webHidSupported) {
       void hub.start().catch((err: unknown) => {
@@ -112,40 +221,53 @@ export function useInstrument(): UseInstrumentResult {
       window.clearInterval(timer);
       hub.stop();
     };
-  }, [webHidSupported]);
+  }, [hub, rig, webHidSupported]);
 
   useEffect(() => {
-    engineRef.current?.setConfig(mapping);
-    midiOutRef.current?.setBendRange(mapping.bendRange);
-  }, [mapping]);
+    rig.melodic.setConfig(melodicConfig);
+    midiOutRef.current?.setBendRange(melodicConfig.bendRange);
+  }, [melodicConfig, rig]);
 
   useEffect(() => {
-    synthRef.current?.setParams(synthParams);
-  }, [synthParams]);
+    rig.drumPads.setConfig(drumPadConfig);
+  }, [drumPadConfig, rig]);
 
   useEffect(() => {
-    refreshSinks();
-  }, [refreshSinks]);
+    rig.airDrums.setConfig(airDrumConfig);
+  }, [airDrumConfig, rig]);
+
+  useEffect(() => {
+    rig.synth.setParams(synthParams);
+  }, [synthParams, rig]);
+
+  useEffect(() => {
+    rig.engine.setVolume(masterVolume);
+  }, [masterVolume, rig]);
 
   const connect = useCallback(async () => {
     setError(null);
-    // The audio context must be created inside the click handler, otherwise
-    // the browser starts it suspended and the first notes are silent.
-    if (!synthRef.current) {
-      synthRef.current = new PolySynth();
-      synthRef.current.setParams(synthParams);
-    }
-    await synthRef.current.resume();
+    await rig.engine.resume();
     setAudioReady(true);
-    refreshSinks();
-
-    const hub = hubRef.current;
-    if (!hub) return;
     await hub.requestDevice();
-  }, [refreshSinks, synthParams]);
+  }, [hub, rig]);
 
-  const setMapping = useCallback((update: Partial<MappingConfig>) => {
-    setMappingState((prev) => ({ ...prev, ...update }));
+  const setAssignment = useCallback(
+    (controllerId: number, instrumentId: string) => {
+      rig.router.assign(controllerId, instrumentId);
+    },
+    [rig],
+  );
+
+  const setMelodicConfig = useCallback((update: Partial<MelodicConfig>) => {
+    setMelodicConfigState((prev) => ({ ...prev, ...update }));
+  }, []);
+
+  const setDrumPadConfig = useCallback((update: Partial<DrumPadConfig>) => {
+    setDrumPadConfigState((prev) => ({ ...prev, ...update }));
+  }, []);
+
+  const setAirDrumConfig = useCallback((update: Partial<AirDrumConfig>) => {
+    setAirDrumConfigState((prev) => ({ ...prev, ...update }));
   }, []);
 
   const applyPreset = useCallback((id: string) => {
@@ -159,9 +281,20 @@ export function useInstrument(): UseInstrumentResult {
     setSynthParamsState((prev) => ({ ...prev, ...update }));
   }, []);
 
-  const setSynthEnabled = useCallback((enabled: boolean) => {
-    setSynthEnabledState(enabled);
-    if (!enabled) synthRef.current?.allNotesOff();
+  const setDrumLevel = useCallback(
+    (voice: DrumVoiceId, level: number) => {
+      rig.kit.setLevel(voice, level);
+      setDrumLevelsState((prev) => ({ ...prev, [voice]: level }));
+    },
+    [rig],
+  );
+
+  const setMasterVolume = useCallback((value: number) => {
+    setMasterVolumeState(value);
+  }, []);
+
+  const setRumble = useCallback((value: boolean) => {
+    setRumbleState(value);
   }, []);
 
   const enableMidi = useCallback(async () => {
@@ -171,8 +304,8 @@ export function useInstrument(): UseInstrumentResult {
     }
     try {
       if (!midiOutRef.current) {
-        midiOutRef.current = new MidiOutput(mapping.bendRange);
-        midiSinkRef.current = new MidiSink(midiOutRef.current);
+        midiOutRef.current = new MidiOutput(melodicConfig.bendRange);
+        midiSinkRef.current = new MidiEventSink(midiOutRef.current);
       }
       const ports = await midiOutRef.current.init();
       setMidiPorts(ports);
@@ -182,44 +315,58 @@ export function useInstrument(): UseInstrumentResult {
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
-  }, [mapping.bendRange]);
+  }, [melodicConfig.bendRange]);
 
-  const selectMidiPort = useCallback(
-    (id: string | null) => {
-      midiOutRef.current?.selectPort(id);
-      setMidiPortId(id);
-      refreshSinks();
+  const selectMidiPort = useCallback((id: string | null) => {
+    midiOutRef.current?.selectPort(id);
+    setMidiPortId(id);
+  }, []);
+
+  const auditionDrum = useCallback(
+    (voice: DrumVoiceId) => {
+      void rig.engine.resume().then(() => rig.kit.trigger(voice, 0.9));
     },
-    [refreshSinks],
+    [rig],
   );
 
   const panic = useCallback(() => {
-    synthRef.current?.allNotesOff();
+    rig.router.reset();
     midiSinkRef.current?.allNotesOff();
-    engineRef.current?.reset();
-  }, []);
+  }, [rig]);
 
   return {
     webHidSupported,
     midiSupported,
     controllers,
     snapshots,
-    lastNote,
     audioReady,
     error,
-    mapping,
+    instruments,
+    assignments,
+    setAssignment,
+    lastEvent,
+    melodicConfig,
+    setMelodicConfig,
+    drumPadConfig,
+    setDrumPadConfig,
+    airDrumConfig,
+    setAirDrumConfig,
     synthParams,
     presetId,
-    midiPorts,
-    midiPortId,
-    synthEnabled,
-    connect,
-    setMapping,
     applyPreset,
     setSynthParams,
-    setSynthEnabled,
+    drumLevels,
+    setDrumLevel,
+    masterVolume,
+    setMasterVolume,
+    rumble,
+    setRumble,
+    midiPorts,
+    midiPortId,
     enableMidi,
     selectMidiPort,
+    connect,
     panic,
+    auditionDrum,
   };
 }
