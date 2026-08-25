@@ -2,6 +2,8 @@ import { EMPTY_BUTTONS } from '../../types';
 import type { ButtonName, ButtonState, ControllerSnapshot, JoyConSide } from '../../types';
 import type { PolySynth } from '../audio/synth';
 import { SCALES, degreeToSemitone, midiToName } from '../music/scales';
+import { CircleSelector, DEFAULT_CIRCLE_SELECTOR, indexForSemitone, positionForIndex } from '../music/circleOfFifths';
+import type { CircleChange, CircleMode, CirclePosition } from '../music/circleOfFifths';
 import type { Instrument, InstrumentEvent } from './types';
 
 export type TiltAxis = 'beta' | 'gamma';
@@ -19,6 +21,9 @@ export interface MelodicConfig {
   stickToCutoff: boolean;
   tiltToVibrato: boolean;
   tiltAxis: TiltAxis;
+  /** Hold the stick click to steer the stick around the circle of fifths. */
+  keySelectorEnabled: boolean;
+  keySelectorMode: CircleMode;
 }
 
 export const DEFAULT_MELODIC: MelodicConfig = {
@@ -33,6 +38,8 @@ export const DEFAULT_MELODIC: MelodicConfig = {
   stickToCutoff: true,
   tiltToVibrato: true,
   tiltAxis: 'beta',
+  keySelectorEnabled: true,
+  keySelectorMode: 'absolute',
 };
 
 /**
@@ -81,6 +88,7 @@ export class MelodicInstrument implements Instrument {
   private config: MelodicConfig = { ...DEFAULT_MELODIC };
   private runtime = new Map<number, ControllerRuntime>();
   private sustainActive = false;
+  private circle = new CircleSelector();
 
   /** Mirrors continuous shaping outward, so MIDI can follow the same gestures. */
   private onContinuous: ((bend: number, cutoffScale: number, modCents: number) => void) | null = null;
@@ -94,7 +102,24 @@ export class MelodicInstrument implements Instrument {
   }
 
   setConfig(config: MelodicConfig): void {
+    // Keep the circle in step when the root is changed from the UI instead.
+    if (config.rootSemitone !== this.config.rootSemitone) {
+      this.circle.setIndex(indexForSemitone(config.rootSemitone));
+    }
     this.config = config;
+  }
+
+  /** Fires on every step around the circle, and again on release. */
+  private onKeyChange: ((controllerId: number, change: CircleChange, position: CirclePosition) => void) | null = null;
+
+  setKeyChangeListener(
+    listener: ((controllerId: number, change: CircleChange, position: CirclePosition) => void) | null,
+  ): void {
+    this.onKeyChange = listener;
+  }
+
+  isSelectingKey(): boolean {
+    return this.circle.isEngaged();
   }
 
   getOctaveShift(controllerId: number): number {
@@ -117,6 +142,22 @@ export class MelodicInstrument implements Instrument {
     const events: InstrumentEvent[] = [];
     const { buttons } = snapshot;
     const prev = state.prevButtons;
+
+    // Holding the stick click turns the stick into a key selector. Gating it
+    // behind a button keeps pitch bend available the rest of the time.
+    if (this.config.keySelectorEnabled) {
+      const change = this.circle.update(snapshot.stick, buttons.stick, {
+        ...DEFAULT_CIRCLE_SELECTOR,
+        mode: this.config.keySelectorMode,
+      });
+      if (change) {
+        const position = positionForIndex(change.index);
+        // Applied here as well as reported, so the very next note is in the
+        // new key rather than waiting for a render to come back around.
+        this.config = { ...this.config, rootSemitone: position.semitone };
+        this.onKeyChange?.(snapshot.id, change, position);
+      }
+    }
 
     // Octave shift on the rising edge only, so holding does not run away.
     if (buttons.minus && !prev.minus) state.octaveShift = Math.max(-MAX_OCTAVE_SHIFT, state.octaveShift - 1);
@@ -180,7 +221,11 @@ export class MelodicInstrument implements Instrument {
     let cutoffInput = 0;
     let tilt = 0;
 
+    // While the stick is picking a key it must not also bend pitch.
+    const selecting = this.circle.isEngaged();
+
     for (const snapshot of snapshots) {
+      if (selecting) break;
       if (Math.abs(snapshot.stick.x) > Math.abs(bendInput)) bendInput = snapshot.stick.x;
       if (Math.abs(snapshot.stick.y) > Math.abs(cutoffInput)) cutoffInput = snapshot.stick.y;
       const axis = Math.abs(snapshot.orientation[this.config.tiltAxis]);
@@ -207,5 +252,6 @@ export class MelodicInstrument implements Instrument {
       this.synth.noteOff(`${controllerId}:${button}`);
     }
     this.runtime.delete(controllerId);
+    this.circle.reset();
   }
 }

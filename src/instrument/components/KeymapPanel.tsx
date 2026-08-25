@@ -112,6 +112,7 @@ const LEGENDS: Record<string, [string, string][]> = {
     ['SR / L / R', 'Shift up four scale degrees'],
     ['SL / ZL / ZR', 'Sustain, like a piano pedal'],
     ['− / +', 'Octave down / up'],
+    ['Stick click', 'Hold, then point the stick to change key'],
     ['Stick ←→', 'Pitch bend'],
     ['Stick ↑↓', 'Filter brightness'],
     ['Tilt', 'Vibrato depth'],

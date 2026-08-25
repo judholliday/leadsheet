@@ -87,6 +87,23 @@ Shared across all three: **SR / L / R** shifts to the second row or register,
 Melodic-only: **SL / ZL / ZR** sustain, **−/+** shift octave, **stick** bends pitch and
 opens the filter, **tilt** adds vibrato.
 
+### Changing key mid-performance
+
+Hold the **stick click** and point the stick around the circle of fifths; twelve o'clock
+is C and it runs clockwise, so any key is one movement away. Releasing confirms.
+
+The circle is the right shape for a thumbstick because neighbouring positions are the
+closely related keys - small movements are small musical moves. Two settings: *point at
+the key* (absolute, fastest) or *flick to step* (relative, harder to overshoot).
+
+It is built to be used without looking. Each step plays a detent cue, pitched so
+sharpwards and flatwards feel different, and releasing plays the **key signature**: as
+many pulses as the key has accidentals, bright for sharps and deep for flats, with a
+single pulse for C. Two bright pulses means you landed on D.
+
+While the stick is selecting a key it does not also bend pitch, so the two uses of the
+stick never fight.
+
 ### Tuning the air drums
 
 Air drums need calibrating against how you actually swing, so the **Air** tab shows live

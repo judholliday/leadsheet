@@ -18,7 +18,7 @@ import { MidiOutput } from '../lib/midi/output';
 import type { MidiPortInfo } from '../lib/midi/output';
 import { MidiEventSink } from '../lib/midi/sink';
 import { HapticEngine } from '../lib/haptics/engine';
-import { instrumentPatternId, listPatterns } from '../lib/haptics/patterns';
+import { instrumentPatternId, keySignaturePatternId, listPatterns } from '../lib/haptics/patterns';
 import type { HapticPattern } from '../lib/haptics/patterns';
 import type { ControllerSnapshot } from '../types';
 
@@ -220,6 +220,17 @@ export function useInstrument(): UseInstrumentResult {
         // without looking at the screen.
         haptics.play(controllerId, instrumentPatternId(index));
       },
+    });
+
+    rig.melodic.setKeyChangeListener((controllerId, change, position) => {
+      setMelodicConfigState((prev) => ({ ...prev, rootSemitone: position.semitone }));
+      if (change.released) {
+        // Confirm the landing key by its signature: n sharps or n flats.
+        haptics.play(controllerId, keySignaturePatternId(position.accidentals, position.kind));
+      } else {
+        // A detent per step, pitched so sharpwards and flatwards feel different.
+        haptics.play(controllerId, change.direction > 0 ? 'detentUp' : 'detentDown');
+      }
     });
 
     rig.melodic.setContinuousListener((bend, cutoffScale, modCents) => {

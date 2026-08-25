@@ -146,6 +146,37 @@ export function listPatterns(): HapticPattern[] {
 }
 
 /**
+ * Confirmation cue for a key: as many pulses as the key signature has
+ * accidentals, bright for sharps and deep for flats, with a single mid pulse
+ * for C. Musicians already count keys in sharps and flats, so the cue says
+ * which key you landed on in a language you already have.
+ */
+export function keySignaturePatternId(accidentals: number, kind: 'natural' | 'sharp' | 'flat'): string {
+  const id = `key.${kind}.${accidentals}`;
+  if (!registry.has(id)) {
+    if (kind === 'natural' || accidentals === 0) {
+      registry.set(id, {
+        id,
+        label: 'Key of C',
+        description: 'One plain pulse: no sharps or flats.',
+        priority: 45,
+        steps: [pulse('mid', 0.6, 90)],
+      });
+    } else {
+      const sharp = kind === 'sharp';
+      registry.set(id, {
+        id,
+        label: `${accidentals} ${sharp ? 'sharp' : 'flat'}${accidentals === 1 ? '' : 's'}`,
+        description: `${accidentals} ${sharp ? 'bright' : 'deep'} pulse${accidentals === 1 ? '' : 's'}: the key signature.`,
+        priority: 45,
+        steps: repeated(sharp ? 'bright' : 'deep', 0.6, accidentals, 45, 60),
+      });
+    }
+  }
+  return id;
+}
+
+/**
  * Identity cue for the instrument in slot `index`: n pulses, rising in pitch.
  * Count says which one without needing the pitch learned first, and pitch
  * makes it recognisable once it is.
