@@ -1,25 +1,21 @@
 import type { MidiPortInfo } from '../lib/midi/output';
-import { Panel, Select, Slider, Toggle } from './controls';
+import { Panel, Select, Slider } from './controls';
 
 export function OutputPanel({
   masterVolume,
-  rumble,
   midiSupported,
   midiPorts,
   midiPortId,
   onMasterVolume,
-  onRumble,
   onEnableMidi,
   onSelectMidiPort,
   onPanic,
 }: {
   masterVolume: number;
-  rumble: boolean;
   midiSupported: boolean;
   midiPorts: MidiPortInfo[];
   midiPortId: string | null;
   onMasterVolume: (value: number) => void;
-  onRumble: (value: boolean) => void;
   onEnableMidi: () => void;
   onSelectMidiPort: (id: string | null) => void;
   onPanic: () => void;
@@ -27,15 +23,6 @@ export function OutputPanel({
   return (
     <Panel title="Output" subtitle="Overall level, haptics, and where the notes go.">
       <Slider label="Master volume" value={masterVolume} min={0} max={1} onChange={onMasterVolume} />
-
-      <div className="mt-3">
-        <Toggle
-          label="Rumble on every hit"
-          hint="Haptic feedback in the palm, useful for playing without looking."
-          checked={rumble}
-          onChange={onRumble}
-        />
-      </div>
 
       <div className="mt-4 border-t border-slate-700 pt-3">
         <p className="text-xs font-medium text-slate-300">MIDI output</p>

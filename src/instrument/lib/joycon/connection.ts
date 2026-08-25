@@ -230,14 +230,14 @@ export class JoyConHub {
     }
   }
 
-  /** Short haptic tick, used as note feedback. */
-  pulse(controllerId: number, amplitude = 0.35): void {
+  /**
+   * Send one rumble command. Timing and shaping belong to the haptic engine;
+   * this is only the transport.
+   */
+  rumbleRaw(controllerId: number, lowHz: number, highHz: number, amplitude: number): void {
     for (const entry of this.wired.values()) {
       if (entry.id !== controllerId) continue;
-      void entry.instance.rumble(160, 320, amplitude).catch(() => undefined);
-      window.setTimeout(() => {
-        void entry.instance.rumble(160, 320, 0).catch(() => undefined);
-      }, 45);
+      void entry.instance.rumble(lowHz, highHz, amplitude).catch(() => undefined);
     }
   }
 

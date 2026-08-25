@@ -5,18 +5,20 @@ import { DrumPanel } from './components/DrumPanel';
 import { InputMonitor } from './components/InputMonitor';
 import { InstrumentPicker } from './components/InstrumentPicker';
 import { KeymapPanel } from './components/KeymapPanel';
+import { HapticsPanel } from './components/HapticsPanel';
 import { OutputPanel } from './components/OutputPanel';
 import { ScalePanel } from './components/ScalePanel';
 import { SoundPanel } from './components/SoundPanel';
 import { useInstrument } from './hooks/useInstrument';
 import { zoneIndexFor } from './lib/instruments/airDrums';
 
-type SettingsTab = 'drums' | 'air' | 'synth' | 'output';
+type SettingsTab = 'drums' | 'air' | 'synth' | 'feel' | 'output';
 
 const TABS: [SettingsTab, string][] = [
   ['drums', 'Drums'],
   ['air', 'Air'],
   ['synth', 'Synth'],
+  ['feel', 'Feel'],
   ['output', 'Output'],
 ];
 
@@ -132,15 +134,24 @@ export function InstrumentView() {
                 />
               </>
             )}
+            {tab === 'feel' && (
+              <HapticsPanel
+                enabled={instrument.hapticsEnabled}
+                intensity={instrument.hapticIntensity}
+                patterns={instrument.hapticPatterns}
+                canPreview={instrument.controllers.length > 0}
+                onEnabled={instrument.setHapticsEnabled}
+                onIntensity={instrument.setHapticIntensity}
+                onPreview={instrument.previewHaptic}
+              />
+            )}
             {tab === 'output' && (
               <OutputPanel
                 masterVolume={instrument.masterVolume}
-                rumble={instrument.rumble}
                 midiSupported={instrument.midiSupported}
                 midiPorts={instrument.midiPorts}
                 midiPortId={instrument.midiPortId}
                 onMasterVolume={instrument.setMasterVolume}
-                onRumble={instrument.setRumble}
                 onEnableMidi={() => void instrument.enableMidi()}
                 onSelectMidiPort={instrument.selectMidiPort}
                 onPanic={instrument.panic}

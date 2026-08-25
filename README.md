@@ -94,6 +94,29 @@ motion energy next to the threshold that triggers a hit. Watch the meter while p
 lower the threshold if gentle swings are missed, raise it if you get phantom hits, and
 widen the zones if you keep hitting the wrong drum.
 
+### Haptic feedback
+
+Vibration is treated as an information channel rather than a buzz. The Joy-Con's HD
+rumble takes a frequency pair as well as an amplitude, so cues carry *pitch*, and the
+vocabulary distinguishes them by pitch, count, and rhythm - which is what people can
+actually tell apart through a palm - rather than by strength.
+
+Switching instrument plays that instrument's number: one pulse for the first, two for
+the second, and so on, so a switch made on the controller is identifiable without
+looking. The **Feel** tab lists every cue with a button to play it on a connected
+controller.
+
+Cues live in a registry (`lib/haptics/patterns.ts`) and new ones are added with
+`registerPattern()`, so features register their own rather than editing the vocabulary.
+Cues carry a priority: one in progress is only displaced by another of equal or higher
+priority, so a deliberate signal cannot be swallowed by a stream of note ticks. Beat and
+record-arm cues are already defined for the looper.
+
+`HapticEngine` drives all of this from a single timer and writes to the hardware only on
+step boundaries. Every rumble command is an HID output report, so firing per input
+packet would flood the Bluetooth link and make the haptics lag the playing they
+describe.
+
 ### Sound output
 
 - **Built-in synthesis.** Drums are synthesized in the 808 lineage - oscillators with

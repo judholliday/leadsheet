@@ -17,6 +17,9 @@ import type { AirDrumConfig } from '../lib/instruments/airDrums';
 import { MidiOutput } from '../lib/midi/output';
 import type { MidiPortInfo } from '../lib/midi/output';
 import { MidiEventSink } from '../lib/midi/sink';
+import { HapticEngine } from '../lib/haptics/engine';
+import { instrumentPatternId, listPatterns } from '../lib/haptics/patterns';
+import type { HapticPattern } from '../lib/haptics/patterns';
 import type { ControllerSnapshot } from '../types';
 
 /** UI refresh rate for the live monitor, independent of the audio path. */
@@ -49,6 +52,7 @@ interface Rig {
  */
 let sharedRig: Rig | null = null;
 let sharedHub: JoyConHub | null = null;
+let sharedHaptics: HapticEngine | null = null;
 
 function getRig(): Rig {
   if (!sharedRig) sharedRig = createRig();
@@ -58,6 +62,16 @@ function getRig(): Rig {
 function getHub(): JoyConHub {
   if (!sharedHub) sharedHub = new JoyConHub();
   return sharedHub;
+}
+
+function getHaptics(): HapticEngine {
+  if (!sharedHaptics) {
+    const hub = getHub();
+    sharedHaptics = new HapticEngine((id, lowHz, highHz, amplitude) =>
+      hub.rumbleRaw(id, lowHz, highHz, amplitude),
+    );
+  }
+  return sharedHaptics;
 }
 
 function createRig(): Rig {
@@ -106,8 +120,12 @@ export interface UseInstrumentResult {
   setDrumLevel: (voice: DrumVoiceId, level: number) => void;
   masterVolume: number;
   setMasterVolume: (value: number) => void;
-  rumble: boolean;
-  setRumble: (value: boolean) => void;
+  hapticsEnabled: boolean;
+  setHapticsEnabled: (value: boolean) => void;
+  hapticIntensity: number;
+  setHapticIntensity: (value: number) => void;
+  hapticPatterns: HapticPattern[];
+  previewHaptic: (patternId: string) => void;
 
   midiPorts: MidiPortInfo[];
   midiPortId: string | null;
@@ -126,6 +144,15 @@ export function useInstrument(): UseInstrumentResult {
 
   const rig = useMemo(() => getRig(), []);
   const hub = useMemo(() => getHub(), []);
+  const haptics = useMemo(() => getHaptics(), []);
+  const hapticPatterns = useMemo(() => {
+    // Identity cues are generated on demand, so register one per instrument
+    // slot up front or they would not appear until first used.
+    getRig()
+      .router.list()
+      .forEach((_, index) => instrumentPatternId(index));
+    return listPatterns();
+  }, []);
 
   const midiOutRef = useRef<MidiOutput | null>(null);
   const midiSinkRef = useRef<MidiEventSink | null>(null);
@@ -144,7 +171,8 @@ export function useInstrument(): UseInstrumentResult {
   const [presetId, setPresetId] = useState('pluck');
   const [drumLevels, setDrumLevelsState] = useState<Record<string, number>>({});
   const [masterVolume, setMasterVolumeState] = useState(0.85);
-  const [rumble, setRumbleState] = useState(true);
+  const [hapticsEnabled, setHapticsEnabledState] = useState(true);
+  const [hapticIntensity, setHapticIntensityState] = useState(0.8);
 
   const [midiPorts, setMidiPorts] = useState<MidiPortInfo[]>([]);
   const [midiPortId, setMidiPortId] = useState<string | null>(null);
@@ -156,12 +184,12 @@ export function useInstrument(): UseInstrumentResult {
   const dirtyRef = useRef(false);
   // Mirrored into refs so the packet callback can read the latest values
   // without being re-registered on every settings change.
-  const rumbleRef = useRef(rumble);
   const midiPortIdRef = useRef<string | null>(null);
+  const controllersRef = useRef<ConnectedController[]>([]);
 
   useEffect(() => {
-    rumbleRef.current = rumble;
-  }, [rumble]);
+    controllersRef.current = controllers;
+  }, [controllers]);
 
   useEffect(() => {
     midiPortIdRef.current = midiPortId;
@@ -183,11 +211,14 @@ export function useInstrument(): UseInstrumentResult {
       onEvent: (routed) => {
         setLastEvent(routed);
         if (midiPortIdRef.current) midiSinkRef.current?.handle(routed);
-        if (rumbleRef.current) hub.pulse(routed.event.controllerId, routed.event.kind === 'hit' ? 0.5 : 0.3);
+        haptics.play(routed.event.controllerId, routed.event.kind === 'hit' ? 'drumHit' : 'note');
       },
       onAssignmentChanged: (controllerId, instrumentId, index) => {
         setAssignments((prev) => ({ ...prev, [controllerId]: instrumentId }));
         hub.indicate(controllerId, index);
+        // Identity cue, so a switch made on the controller is recognisable
+        // without looking at the screen.
+        haptics.play(controllerId, instrumentPatternId(index));
       },
     });
 
@@ -205,6 +236,8 @@ export function useInstrument(): UseInstrumentResult {
       },
     });
 
+    haptics.start();
+
     if (webHidSupported) {
       void hub.start().catch((err: unknown) => {
         setError(err instanceof Error ? err.message : String(err));
@@ -220,8 +253,9 @@ export function useInstrument(): UseInstrumentResult {
     return () => {
       window.clearInterval(timer);
       hub.stop();
+      haptics.stop();
     };
-  }, [hub, rig, webHidSupported]);
+  }, [haptics, hub, rig, webHidSupported]);
 
   useEffect(() => {
     rig.melodic.setConfig(melodicConfig);
@@ -243,6 +277,14 @@ export function useInstrument(): UseInstrumentResult {
   useEffect(() => {
     rig.engine.setVolume(masterVolume);
   }, [masterVolume, rig]);
+
+  useEffect(() => {
+    haptics.setEnabled(hapticsEnabled);
+  }, [hapticsEnabled, haptics]);
+
+  useEffect(() => {
+    haptics.setIntensity(hapticIntensity);
+  }, [hapticIntensity, haptics]);
 
   const connect = useCallback(async () => {
     setError(null);
@@ -293,9 +335,21 @@ export function useInstrument(): UseInstrumentResult {
     setMasterVolumeState(value);
   }, []);
 
-  const setRumble = useCallback((value: boolean) => {
-    setRumbleState(value);
+  const setHapticsEnabled = useCallback((value: boolean) => {
+    setHapticsEnabledState(value);
   }, []);
+
+  const setHapticIntensity = useCallback((value: number) => {
+    setHapticIntensityState(value);
+  }, []);
+
+  /** Fire a cue on every connected controller, for trying the vocabulary out. */
+  const previewHaptic = useCallback(
+    (patternId: string) => {
+      for (const controller of controllersRef.current) haptics.play(controller.id, patternId);
+    },
+    [haptics],
+  );
 
   const enableMidi = useCallback(async () => {
     if (!MidiOutput.isSupported()) {
@@ -359,8 +413,12 @@ export function useInstrument(): UseInstrumentResult {
     setDrumLevel,
     masterVolume,
     setMasterVolume,
-    rumble,
-    setRumble,
+    hapticsEnabled,
+    setHapticsEnabled,
+    hapticIntensity,
+    setHapticIntensity,
+    hapticPatterns,
+    previewHaptic,
     midiPorts,
     midiPortId,
     enableMidi,
