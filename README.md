@@ -134,6 +134,37 @@ step boundaries. Every rumble command is an HID output report, so firing per inp
 packet would flood the Bluetooth link and make the haptics lag the playing they
 describe.
 
+### Listening (the Listen tab)
+
+With a microphone connected, the app reports what the room sounds like. It needs a
+mic permission and shows an input picker, so an audio interface can be used instead of
+the built-in mic.
+
+**Pitch content** is shown as a chromagram: every note sounding, folded onto twelve
+pitch classes regardless of octave. The seven tallest bars are usually the key and the
+strongest is often its root - but it is shown raw rather than converted into a guess,
+deliberately. Relative majors and minors contain exactly the same seven notes, so
+nothing in the pitch content can separate C major from A minor; neighbouring fifths
+share six of seven. An instrument that silently retuned itself on that basis would be
+worse than useless live. Reading the bars yourself and setting the key on the circle of
+fifths is both faster and more trustworthy.
+
+**Tempo** comes from spectral flux - the frame-to-frame rise in energy, which spikes
+when something is struck - autocorrelated to find the lag where the onset pattern
+repeats. It needs a few seconds of playing before it commits, and reports a confidence
+alongside the figure. Percussion helps; sustained chords alone give it little to lock
+onto. Autocorrelation is equally happy at half and double the real tempo, so estimates
+are weighted toward the middle of the range to break that tie.
+
+Two analysers run in parallel because the two jobs want opposite windows: chroma needs a
+long one to resolve low notes (semitones near C2 are only a few Hz apart), while onset
+detection needs a short one or transients smear. The microphone is never connected to
+the output - that would be a feedback loop - and speech processing (noise suppression,
+auto gain) is off by default because it wrecks music.
+
+Beat *phase* is not tracked yet; the tempo figure is intended to feed the looper's clock
+when that is built.
+
 ### Sound output
 
 - **Built-in synthesis.** Drums are synthesized in the 808 lineage - oscillators with

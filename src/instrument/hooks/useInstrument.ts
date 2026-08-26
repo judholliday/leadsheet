@@ -20,6 +20,8 @@ import { MidiEventSink } from '../lib/midi/sink';
 import { HapticEngine } from '../lib/haptics/engine';
 import { instrumentPatternId, keySignaturePatternId, listPatterns } from '../lib/haptics/patterns';
 import type { HapticPattern } from '../lib/haptics/patterns';
+import { EMPTY_LISTEN_STATE, ListenAnalyzer } from '../lib/listen/analyzer';
+import type { ListenState, MicDevice } from '../lib/listen/analyzer';
 import type { ControllerSnapshot } from '../types';
 
 /** UI refresh rate for the live monitor, independent of the audio path. */
@@ -53,6 +55,7 @@ interface Rig {
 let sharedRig: Rig | null = null;
 let sharedHub: JoyConHub | null = null;
 let sharedHaptics: HapticEngine | null = null;
+let sharedListen: ListenAnalyzer | null = null;
 
 function getRig(): Rig {
   if (!sharedRig) sharedRig = createRig();
@@ -62,6 +65,11 @@ function getRig(): Rig {
 function getHub(): JoyConHub {
   if (!sharedHub) sharedHub = new JoyConHub();
   return sharedHub;
+}
+
+function getListen(): ListenAnalyzer {
+  if (!sharedListen) sharedListen = new ListenAnalyzer(getRig().engine);
+  return sharedListen;
 }
 
 function getHaptics(): HapticEngine {
@@ -132,6 +140,16 @@ export interface UseInstrumentResult {
   enableMidi: () => Promise<void>;
   selectMidiPort: (id: string | null) => void;
 
+  listenSupported: boolean;
+  listenActive: boolean;
+  listenState: ListenState;
+  micDevices: MicDevice[];
+  micDeviceId: string | null;
+  micEchoCancellation: boolean;
+  setMicEchoCancellation: (value: boolean) => void;
+  startListening: (deviceId?: string) => Promise<void>;
+  stopListening: () => void;
+
   connect: () => Promise<void>;
   panic: () => void;
   /** Play a drum voice from the UI, for checking the kit without a controller. */
@@ -145,6 +163,8 @@ export function useInstrument(): UseInstrumentResult {
   const rig = useMemo(() => getRig(), []);
   const hub = useMemo(() => getHub(), []);
   const haptics = useMemo(() => getHaptics(), []);
+  const listen = useMemo(() => getListen(), []);
+  const listenSupported = useMemo(() => ListenAnalyzer.isSupported(), []);
   const hapticPatterns = useMemo(() => {
     // Identity cues are generated on demand, so register one per instrument
     // slot up front or they would not appear until first used.
@@ -174,6 +194,11 @@ export function useInstrument(): UseInstrumentResult {
   const [hapticsEnabled, setHapticsEnabledState] = useState(true);
   const [hapticIntensity, setHapticIntensityState] = useState(0.8);
 
+  const [listenActive, setListenActive] = useState(false);
+  const [listenState, setListenState] = useState<ListenState>(EMPTY_LISTEN_STATE);
+  const [micDevices, setMicDevices] = useState<MicDevice[]>([]);
+  const [micDeviceId, setMicDeviceId] = useState<string | null>(null);
+  const [micEchoCancellation, setMicEchoCancellationState] = useState(false);
   const [midiPorts, setMidiPorts] = useState<MidiPortInfo[]>([]);
   const [midiPortId, setMidiPortId] = useState<string | null>(null);
 
@@ -248,6 +273,7 @@ export function useInstrument(): UseInstrumentResult {
     });
 
     haptics.start();
+    listen.setHandler(setListenState);
 
     if (webHidSupported) {
       void hub.start().catch((err: unknown) => {
@@ -265,8 +291,9 @@ export function useInstrument(): UseInstrumentResult {
       window.clearInterval(timer);
       hub.stop();
       haptics.stop();
+      listen.setHandler(null);
     };
-  }, [haptics, hub, rig, webHidSupported]);
+  }, [haptics, hub, listen, rig, webHidSupported]);
 
   useEffect(() => {
     rig.melodic.setConfig(melodicConfig);
@@ -394,6 +421,37 @@ export function useInstrument(): UseInstrumentResult {
     [rig],
   );
 
+  const startListening = useCallback(
+    async (deviceId?: string) => {
+      setError(null);
+      try {
+        await listen.enable(deviceId ?? micDeviceId ?? undefined, micEchoCancellation);
+        setListenActive(true);
+        setMicDeviceId(deviceId ?? micDeviceId ?? null);
+        // Device labels are blank until permission has been granted once, so
+        // the list is only worth reading after the stream opens.
+        setMicDevices(await listen.listDevices());
+      } catch (err) {
+        setListenActive(false);
+        setError(
+          err instanceof Error
+            ? `Could not open the microphone: ${err.message}`
+            : 'Could not open the microphone.',
+        );
+      }
+    },
+    [listen, micDeviceId, micEchoCancellation],
+  );
+
+  const stopListening = useCallback(() => {
+    listen.disable();
+    setListenActive(false);
+  }, [listen]);
+
+  const setMicEchoCancellation = useCallback((value: boolean) => {
+    setMicEchoCancellationState(value);
+  }, []);
+
   const panic = useCallback(() => {
     rig.router.reset();
     midiSinkRef.current?.allNotesOff();
@@ -434,6 +492,15 @@ export function useInstrument(): UseInstrumentResult {
     midiPortId,
     enableMidi,
     selectMidiPort,
+    listenSupported,
+    listenActive,
+    listenState,
+    micDevices,
+    micDeviceId,
+    micEchoCancellation,
+    setMicEchoCancellation,
+    startListening,
+    stopListening,
     connect,
     panic,
     auditionDrum,

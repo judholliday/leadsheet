@@ -5,6 +5,7 @@ import { DrumPanel } from './components/DrumPanel';
 import { InputMonitor } from './components/InputMonitor';
 import { InstrumentPicker } from './components/InstrumentPicker';
 import { KeymapPanel } from './components/KeymapPanel';
+import { ListenPanel } from './components/ListenPanel';
 import { HapticsPanel } from './components/HapticsPanel';
 import { OutputPanel } from './components/OutputPanel';
 import { ScalePanel } from './components/ScalePanel';
@@ -12,13 +13,14 @@ import { SoundPanel } from './components/SoundPanel';
 import { useInstrument } from './hooks/useInstrument';
 import { zoneIndexFor } from './lib/instruments/airDrums';
 
-type SettingsTab = 'drums' | 'air' | 'synth' | 'feel' | 'output';
+type SettingsTab = 'drums' | 'air' | 'synth' | 'feel' | 'listen' | 'output';
 
 const TABS: [SettingsTab, string][] = [
   ['drums', 'Drums'],
   ['air', 'Air'],
   ['synth', 'Synth'],
   ['feel', 'Feel'],
+  ['listen', 'Listen'],
   ['output', 'Output'],
 ];
 
@@ -143,6 +145,19 @@ export function InstrumentView() {
                 onEnabled={instrument.setHapticsEnabled}
                 onIntensity={instrument.setHapticIntensity}
                 onPreview={instrument.previewHaptic}
+              />
+            )}
+            {tab === 'listen' && (
+              <ListenPanel
+                supported={instrument.listenSupported}
+                active={instrument.listenActive}
+                state={instrument.listenState}
+                devices={instrument.micDevices}
+                deviceId={instrument.micDeviceId}
+                echoCancellation={instrument.micEchoCancellation}
+                onStart={(deviceId) => void instrument.startListening(deviceId)}
+                onStop={instrument.stopListening}
+                onEchoCancellation={instrument.setMicEchoCancellation}
               />
             )}
             {tab === 'output' && (
