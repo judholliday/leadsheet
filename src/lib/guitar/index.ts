@@ -24,164 +24,133 @@ interface GuitarDb {
 
 const db = guitarDb as GuitarDb;
 
-// Map tonal.js chord types to chords-db suffixes
-const SUFFIX_MAP: Record<string, string> = {
-  // Tonal.js full names (what Tonal.Chord.get() returns)
-  'major': 'major',
-  'minor': 'minor',
-  'diminished': 'dim',
-  'diminished seventh': 'dim7',
-  'augmented': 'aug',
-  'suspended second': 'sus2',
-  'suspended fourth': 'sus4',
-  'suspended fourth seventh': '7sus4',
-  'dominant seventh': '7',
-  'dominant ninth': '9',
-  'dominant eleventh': '11',
-  'eleventh': '11',
-  'dominant thirteenth': '13',
-  'major seventh': 'maj7',
-  'major ninth': 'maj9',
-  'major eleventh': 'maj11',
-  'major thirteenth': 'maj13',
-  'minor seventh': 'm7',
-  'minor sixth': 'm6',
-  'minor ninth': 'm9',
-  'minor eleventh': 'm11',
-  'minor major seventh': 'mmaj7',
-  'half-diminished': 'm7b5',
-  'augmented seventh': 'aug7',
-
-  // Short form aliases
-  '': 'major',
-  'M': 'major',
-  'maj': 'major',
-  'm': 'minor',
-  'min': 'minor',
-  'dim': 'dim',
-  'o': 'dim',
-  'dim7': 'dim7',
-  'o7': 'dim7',
-  'aug': 'aug',
-  '+': 'aug',
-  '6': '6',
-  '69': '69',
-  '7': '7',
-  'dom7': '7',
-  '7b5': '7b5',
-  'aug7': 'aug7',
-  '+7': 'aug7',
-  '9': '9',
-  '9b5': '9b5',
-  'aug9': 'aug9',
-  '7b9': '7b9',
-  '7#9': '7#9',
-  '11': '11',
-  '9#11': '9#11',
-  '13': '13',
-  'maj7': 'maj7',
-  'M7': 'maj7',
-  'maj7b5': 'maj7b5',
-  'maj7#5': 'maj7#5',
-  'maj9': 'maj9',
-  'M9': 'maj9',
-  'maj11': 'maj11',
-  'maj13': 'maj13',
-  'm6': 'm6',
-  'm69': 'm69',
-  'm7': 'm7',
-  'min7': 'm7',
-  'm7b5': 'm7b5',
-  'ø7': 'm7b5',
-  'ø': 'm7b5',
-  'm9': 'm9',
-  'min9': 'm9',
-  'm11': 'm11',
-  'mM7': 'mmaj7',
-  'mmaj7': 'mmaj7',
-  'mM9': 'mmaj9',
-  'mmaj9': 'mmaj9',
-  'add9': 'add9',
-  'madd9': 'madd9',
-  'sus2': 'sus2',
-  'sus4': 'sus4',
-  '7sus4': '7sus4',
-  'alt': 'alt',
+/**
+ * Chord symbol -> chords-db suffix. Keys are the quality part of a symbol
+ * (after the root, before any slash), with parentheses removed.
+ */
+const SUFFIX_ALIASES: Record<string, string[]> = {
+  major: ['', 'M', 'maj', 'Maj'],
+  minor: ['m', 'min', '-', 'mi'],
+  dim: ['dim', 'o', '°'],
+  dim7: ['dim7', 'o7', '°7'],
+  aug: ['aug', '+', '#5', '+5'],
+  sus2: ['sus2'],
+  sus4: ['sus4', 'sus'],
+  '7sus4': ['7sus4', '7sus'],
+  alt: ['alt', '7alt'],
+  '6': ['6', 'M6', 'maj6', 'add6'],
+  '69': ['69', '6/9', '6add9', 'M69'],
+  '7': ['7', 'dom7', 'dom'],
+  '7b5': ['7b5', '7-5'],
+  aug7: ['aug7', '+7', '7#5', '7+5', '7+', '7aug'],
+  '9': ['9', 'dom9'],
+  '9b5': ['9b5', '9-5'],
+  aug9: ['aug9', '+9', '9#5', '9+5', '9+'],
+  '7b9': ['7b9', '7-9'],
+  '7#9': ['7#9', '7+9'],
+  '11': ['11', 'dom11'],
+  '9#11': ['9#11', '9+11'],
+  '13': ['13', 'dom13'],
+  maj7: ['maj7', 'M7', 'Δ7', 'Δ', 'ma7', 'j7'],
+  maj7b5: ['maj7b5', 'M7b5', 'maj7-5', 'Δ7b5'],
+  'maj7#5': ['maj7#5', 'M7#5', 'maj7+5', '+maj7', '+M7', 'Δ7#5', 'augmaj7'],
+  maj9: ['maj9', 'M9', 'Δ9'],
+  maj11: ['maj11', 'M11', 'Δ11'],
+  maj13: ['maj13', 'M13', 'Δ13'],
+  m6: ['m6', 'min6', '-6'],
+  m69: ['m69', 'm6/9', 'min69', '-69', 'm6add9'],
+  m7: ['m7', 'min7', '-7', 'mi7'],
+  m7b5: ['m7b5', 'ø', 'ø7', 'min7b5', '-7b5', 'm7-5', 'h7'],
+  m9: ['m9', 'min9', '-9'],
+  m11: ['m11', 'min11', '-11'],
+  mmaj7: ['mmaj7', 'mM7', 'minmaj7', '-maj7', 'mΔ7', '-Δ7', 'mΔ'],
+  mmaj7b5: ['mmaj7b5', 'mM7b5'],
+  mmaj9: ['mmaj9', 'mM9', 'minmaj9', '-maj9'],
+  mmaj11: ['mmaj11', 'mM11', 'minmaj11'],
+  add9: ['add9', 'add2', '2', 'Madd9'],
+  madd9: ['madd9', 'madd2', 'minadd9', '-add9', 'm2'],
 };
 
-// Normalize key to match chords-db format
-function normalizeKey(key: string): string {
-  // chords-db uses: C, Csharp, D, Eb, E, F, Fsharp, G, Ab, A, Bb, B
-  const keyMap: Record<string, string> = {
-    'C#': 'Csharp',
-    'Db': 'Csharp',
-    'D#': 'Eb',
-    'F#': 'Fsharp',
-    'Gb': 'Fsharp',
-    'G#': 'Ab',
-    'A#': 'Bb',
-  };
-
-  return keyMap[key] || key;
+const QUALITY_TO_SUFFIX = new Map<string, string>();
+for (const [suffix, aliases] of Object.entries(SUFFIX_ALIASES)) {
+  for (const alias of aliases) QUALITY_TO_SUFFIX.set(alias, suffix);
 }
 
-export function getChordData(chordName: string): ChordData | null {
-  // Parse with tonal
+function lookupQuality(quality: string): string | null {
+  const q = quality.replace(/[()\s]/g, '');
+  const exact = QUALITY_TO_SUFFIX.get(q);
+  if (exact !== undefined) return exact;
+  // "Maj7", "MIN7", "Sus4": lower-case the words, but keep a bare M (major) distinct from m (minor)
+  const words = q.replace(/maj|min|dim|aug|sus|add|alt|dom/gi, (w) => w.toLowerCase());
+  return QUALITY_TO_SUFFIX.get(words) ?? null;
+}
+
+/**
+ * Fall back to tonal for spellings not in the table: it knows which chord
+ * type a symbol is and lists that type's other spellings.
+ */
+function lookupQualityViaTonal(chordName: string): string | null {
   const chord = Chord.get(chordName);
   if (chord.empty) return null;
-
-  const tonic = chord.tonic;
-  if (!tonic) return null;
-
-  const normalizedKey = normalizeKey(tonic);
-
-  // Handle slash chords (e.g., C/E, C/G, Cm/G)
-  let suffix = SUFFIX_MAP[chord.type] || chord.type;
-
-  // Check if this is a slash chord
-  if (chordName.includes('/')) {
-    const parts = chordName.split('/');
-    if (parts.length === 2) {
-      const bassNote = parts[1].trim();
-      const baseChordType = chord.type;
-
-      // For major slash chords, use just /Note suffix
-      if (baseChordType === 'major' || baseChordType === '') {
-        const normalizedBass = normalizeKey(bassNote);
-        suffix = `/${normalizedBass}`;
-      }
-      // For minor slash chords, use m/Note suffix
-      else if (baseChordType === 'minor') {
-        const normalizedBass = normalizeKey(bassNote);
-        suffix = `m/${normalizedBass}`;
-      }
-    }
+  for (const alias of chord.aliases) {
+    const suffix = lookupQuality(alias);
+    if (suffix !== null) return suffix;
   }
+  return null;
+}
 
-  // Handle add9 chords which Tonal parses but returns empty type
-  if (chordName.toLowerCase().includes('add9')) {
-    if (chordName.toLowerCase().includes('madd9') ||
-        (chordName.toLowerCase().includes('m') && chordName.toLowerCase().includes('add9'))) {
-      suffix = 'madd9';
-    } else {
-      suffix = 'add9';
-    }
-  }
+// chords-db key names, and the enharmonic spellings that map onto them
+const DB_KEY: Record<string, string> = {
+  C: 'C', 'B#': 'C', 'C#': 'Csharp', Db: 'Csharp', D: 'D', 'D#': 'Eb', Eb: 'Eb',
+  E: 'E', Fb: 'E', F: 'F', 'E#': 'F', 'F#': 'Fsharp', Gb: 'Fsharp', G: 'G',
+  'G#': 'Ab', Ab: 'Ab', A: 'A', 'A#': 'Bb', Bb: 'Bb', B: 'B', Cb: 'B',
+};
 
-  // Look up in database
-  const keyChords = db.chords[normalizedKey];
+// chords-db spells slash-chord bass notes with sharps, except Bb
+const DB_BASS: Record<string, string> = {
+  C: 'C', 'B#': 'C', 'C#': 'C#', Db: 'C#', D: 'D', 'D#': 'D#', Eb: 'D#',
+  E: 'E', Fb: 'E', F: 'F', 'E#': 'F', 'F#': 'F#', Gb: 'F#', G: 'G',
+  'G#': 'G#', Ab: 'G#', A: 'A', 'A#': 'Bb', Bb: 'Bb', B: 'B', Cb: 'B',
+};
+
+// Root, quality, optional /bass. The lazy quality lets "C6/9" keep its /9.
+const SYMBOL_RE = /^([A-G](?:#|b|♯|♭)?)(.*?)(?:\/([A-G](?:#|b|♯|♭)?))?$/;
+
+function normalizeAccidentals(note: string): string {
+  return note.replace('♯', '#').replace('♭', 'b');
+}
+
+/**
+ * Find the library entry for a chord symbol. Returns null when the library has
+ * no shapes for that chord, rather than a shape for a different chord.
+ *
+ * Slash chords use the library's own slash shape when it has one (C/E, Am/G);
+ * otherwise they use the shape of the chord above the bass (Cmaj7/G -> Cmaj7),
+ * which is how guitarists usually play them.
+ */
+export function getChordData(chordName: string): ChordData | null {
+  const match = SYMBOL_RE.exec(chordName.trim());
+  if (!match) return null;
+  const [, rawRoot, quality, rawBass] = match;
+  const hasBass = rawBass !== undefined;
+
+  const key = DB_KEY[normalizeAccidentals(rawRoot)];
+  const keyChords = key ? db.chords[key] : undefined;
   if (!keyChords) return null;
 
-  const chordData = keyChords.find((c) => c.suffix === suffix);
+  const suffix = lookupQuality(quality) ?? lookupQualityViaTonal(`${rawRoot}${quality}`);
+  if (suffix === null) return null;
 
-  // If slash chord not found, try fallback to base chord
-  if (!chordData && suffix.startsWith('/') || suffix.startsWith('m/')) {
-    const baseType = suffix.startsWith('m/') ? 'minor' : 'major';
-    const fallbackData = keyChords.find((c) => c.suffix === baseType);
-    return fallbackData || null;
+  if (hasBass) {
+    const bass = DB_BASS[normalizeAccidentals(rawBass)];
+    if (bass && (suffix === 'major' || suffix === 'minor')) {
+      const slashSuffix = suffix === 'major' ? `/${bass}` : `m/${bass}`;
+      const slashData = keyChords.find((c) => c.suffix === slashSuffix);
+      if (slashData) return slashData;
+    }
   }
 
-  return chordData || null;
+  return keyChords.find((c) => c.suffix === suffix) ?? null;
 }
 
 export function getChordPositions(chordName: string): ChordPosition[] {
