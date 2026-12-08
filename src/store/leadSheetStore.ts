@@ -38,8 +38,28 @@ const initialLeadSheet: LeadSheet = {
   measures: [createEmptyMeasure()],
 };
 
+export const AUTOSAVE_KEY = 'leadsheet-autosave';
+
+/**
+ * Read the autosaved sheet synchronously so the first render already has it.
+ * Loading it in an effect instead let the autosave effect overwrite it with
+ * the empty sheet first (every reload under React StrictMode).
+ */
+function readAutosave(): LeadSheet {
+  try {
+    const saved = localStorage.getItem(AUTOSAVE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved) as LeadSheet;
+      if (Array.isArray(parsed?.measures) && parsed.measures.length > 0) return parsed;
+    }
+  } catch (error) {
+    console.error('Failed to load autosave:', error);
+  }
+  return initialLeadSheet;
+}
+
 export const useLeadSheetStore = create<LeadSheetState>((set) => ({
-  leadSheet: initialLeadSheet,
+  leadSheet: readAutosave(),
   currentMeasureIndex: 0,
   isRecording: false,
   transcript: '',

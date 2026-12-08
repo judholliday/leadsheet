@@ -2,40 +2,19 @@ import { useState, useCallback, useEffect } from 'react';
 import { Header } from './components/layout';
 import { ChordInput } from './components/leadsheet';
 import { VoiceInput, TranscriptDisplay } from './components/voice';
-import { ChordDiagramPanel } from './components/guitar';
+import { ChordDiagramPanel, TabEditor } from './components/guitar';
 import { ExportButton } from './components/pdf';
 import { StaffRenderer } from './components/notation/StaffRenderer';
 import { ChordLegend } from './components/notation/ChordLegend';
 import { useFileOperations } from './hooks';
-import { useLeadSheetStore } from './store/leadSheetStore';
-
-const AUTOSAVE_KEY = 'leadsheet-autosave';
-const VOICING_STATE_KEY = 'leadsheet-voicing-state';
+import { AUTOSAVE_KEY, useLeadSheetStore } from './store/leadSheetStore';
+import { useVoicingStore } from './store/voicingStore';
 
 function App() {
   const [selectedChord, setSelectedChord] = useState<string | null>(null);
-  const [voicingState, setVoicingState] = useState<Record<string, number>>({});
 
-  const { leadSheet, addMeasure, resetLeadSheet, loadLeadSheet } = useLeadSheetStore();
-
-  // Load from localStorage on mount
-  useEffect(() => {
-    try {
-      const savedLeadSheet = localStorage.getItem(AUTOSAVE_KEY);
-      const savedVoicingState = localStorage.getItem(VOICING_STATE_KEY);
-
-      if (savedLeadSheet) {
-        const parsed = JSON.parse(savedLeadSheet);
-        loadLeadSheet(parsed);
-      }
-
-      if (savedVoicingState) {
-        setVoicingState(JSON.parse(savedVoicingState));
-      }
-    } catch (error) {
-      console.error('Failed to load autosave:', error);
-    }
-  }, [loadLeadSheet]);
+  // The store reads the autosave when it is created (see leadSheetStore)
+  const { leadSheet, addMeasure, resetLeadSheet } = useLeadSheetStore();
 
   // Auto-save to localStorage on changes
   useEffect(() => {
@@ -46,31 +25,20 @@ function App() {
     }
   }, [leadSheet]);
 
-  // Auto-save voicing state
-  useEffect(() => {
-    try {
-      localStorage.setItem(VOICING_STATE_KEY, JSON.stringify(voicingState));
-    } catch (error) {
-      console.error('Failed to autosave voicing state:', error);
-    }
-  }, [voicingState]);
+  // Voicing choices and custom tabs persist themselves (see voicingStore)
+  const resetVoicings = useVoicingStore((s) => s.reset);
 
-  const handleVoicingChange = useCallback((chordName: string, index: number) => {
-    setVoicingState((prev) => ({ ...prev, [chordName]: index }));
-  }, []);
-
-  const { saveFile, loadFile } = useFileOperations(voicingState, setVoicingState);
+  const { saveFile, loadFile } = useFileOperations();
 
   const handleNew = useCallback(() => {
     if (confirm('Are you sure you want to start over? This will clear all your work.')) {
       resetLeadSheet();
-      setVoicingState({});
+      resetVoicings();
       setSelectedChord(null);
       // Clear autosave
       localStorage.removeItem(AUTOSAVE_KEY);
-      localStorage.removeItem(VOICING_STATE_KEY);
     }
-  }, [resetLeadSheet]);
+  }, [resetLeadSheet, resetVoicings]);
 
   return (
     <div className="min-h-screen bg-gray-100 flex flex-col">
@@ -129,24 +97,18 @@ function App() {
 
           {/* Lead sheet staff notation */}
           <div className="flex-1 overflow-auto p-6">
-            <ChordLegend
-              measures={leadSheet.measures}
-              voicingState={voicingState}
-              onVoicingChange={handleVoicingChange}
-            />
+            <ChordLegend measures={leadSheet.measures} />
             <StaffRenderer leadSheet={leadSheet} />
           </div>
         </div>
 
         {/* Chord diagrams sidebar */}
         <div className="w-80 bg-white border-l border-gray-200 overflow-auto">
-          <ChordDiagramPanel
-            voicingState={voicingState}
-            onVoicingChange={handleVoicingChange}
-            selectedChord={selectedChord}
-          />
+          <ChordDiagramPanel selectedChord={selectedChord} />
         </div>
       </div>
+
+      <TabEditor />
     </div>
   );
 }

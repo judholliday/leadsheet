@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { pdf } from '@react-pdf/renderer';
 import { LeadSheetPDFDocument } from './PDFDocument';
 import { useLeadSheetStore } from '../../store/leadSheetStore';
+import { getSelectedPosition, useVoicingStore } from '../../store/voicingStore';
 
 export function ExportButton() {
   const { leadSheet } = useLeadSheetStore();
@@ -10,8 +11,12 @@ export function ExportButton() {
   const handleExport = async () => {
     setIsExporting(true);
     try {
+      const { selected, custom } = useVoicingStore.getState();
       const blob = await pdf(
-        <LeadSheetPDFDocument leadSheet={leadSheet} />
+        <LeadSheetPDFDocument
+          leadSheet={leadSheet}
+          getPosition={(name) => getSelectedPosition(name, selected, custom)}
+        />
       ).toBlob();
 
       // Create download link

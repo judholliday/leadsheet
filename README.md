@@ -25,6 +25,12 @@ A lead sheet is a simplified form of musical notation used by musicians to commu
 - **All Keys**: C, C#/Db, D, Eb/D#, E, F, F#/Gb, G, Ab/G#, A, Bb/A#, B
 - **Guitar Diagrams**: Visual chord diagrams with multiple voicing options
 - **Interactive Voicing Selection**: Cycle through different fingering positions
+- **Custom Voicings (Tab Editor)**: Click any chord diagram, or its **+ tab** button, to enter your own variation:
+  - Type a tab from low E to high e: `x32010`, or with spaces for frets of 10 and up: `8 10 10 9 8 8`
+  - Or click frets on the fretboard grid; click ○/× above a string to toggle open/muted
+  - Optional fingering such as `032010`
+  - Custom voicings are listed first, autosaved, included in saved `.leadsheet.json` files, and printed in the PDF
+  - Works for chords the built-in library doesn't know (they show **+ Add tab**)
 
 ### Input Methods
 - **Text Input**: Type chords with flexible syntax:

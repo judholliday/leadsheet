@@ -1,152 +1,126 @@
-import { useEffect, useRef, useMemo } from 'react';
-import { SVGuitarChord, FretLabelPosition, ChordStyle } from 'svguitar';
-import { getChordPositions, rankVoicings } from '../../lib/guitar';
+import { useMemo } from 'react';
+import { FretboardDiagram } from './FretboardDiagram';
+import { DIAGRAM_SIZES, type DiagramSize } from './diagramSizes';
+import { getVoicings, useVoicingStore } from '../../store/voicingStore';
 
 interface ChordDiagramProps {
   chordName: string;
-  voicingIndex?: number;
-  size?: 'small' | 'medium' | 'large';
+  size?: DiagramSize;
   showTitle?: boolean;
-  onVoicingChange?: (index: number) => void;
+  /** Show voicing arrows and allow clicking to edit the tab. */
+  interactive?: boolean;
 }
 
-const SIZE_CONFIG = {
-  small: { width: 80, height: 100 },
-  medium: { width: 120, height: 150 },
-  large: { width: 160, height: 200 },
-};
-
+/**
+ * Diagram for the voicing currently selected for a chord. Clicking the diagram
+ * opens the tab editor on that shape; "+ tab" adds a new variation.
+ */
 export function ChordDiagram({
   chordName,
-  voicingIndex = 0,
   size = 'medium',
   showTitle = true,
-  onVoicingChange,
+  interactive = true,
 }: ChordDiagramProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const chartRef = useRef<SVGuitarChord | null>(null);
+  const customForChord = useVoicingStore((s) => s.custom[chordName]);
+  const selectedIndex = useVoicingStore((s) => s.selected[chordName] ?? 0);
+  const select = useVoicingStore((s) => s.select);
+  const openEditor = useVoicingStore((s) => s.openEditor);
 
-  const positions = useMemo(() => {
-    const raw = getChordPositions(chordName);
-    return rankVoicings(raw);
-  }, [chordName]);
+  const voicings = useMemo(
+    () => getVoicings(chordName, customForChord ? { [chordName]: customForChord } : {}),
+    [chordName, customForChord]
+  );
 
-  const position = positions[voicingIndex] || positions[0];
-  const { width, height } = SIZE_CONFIG[size];
+  const index = selectedIndex < voicings.length ? selectedIndex : 0;
+  const voicing = voicings[index];
+  const { width, height } = DIAGRAM_SIZES[size];
 
-  useEffect(() => {
-    if (!containerRef.current || !position) return;
-
-    // Clear previous
-    containerRef.current.innerHTML = '';
-
-    const chart = new SVGuitarChord(containerRef.current);
-    chartRef.current = chart;
-
-    // Convert frets: -1 means muted (x)
-    const fingers: [number, number | 'x', { text?: string; color?: string }?][] = [];
-    const barres: { fromString: number; toString: number; fret: number }[] = [];
-
-    position.frets.forEach((fret, stringIndex) => {
-      const guitarString = 6 - stringIndex; // SVGuitar uses 1-6 from high to low
-      if (fret === -1) {
-        fingers.push([guitarString, 'x']);
-      } else if (fret === 0) {
-        // Open string - handled separately
-      } else {
-        const fingerNum = position.fingers[stringIndex];
-        fingers.push([guitarString, fret, fingerNum ? { text: String(fingerNum) } : undefined]);
-      }
+  const editCurrent = () =>
+    openEditor({
+      chordName,
+      initial: voicing?.position ?? null,
+      customIndex: voicing?.customIndex ?? null,
     });
-
-    // Handle barres
-    if (position.barres && position.barres.length > 0) {
-      position.barres.forEach((barreFret) => {
-        // Find the range of strings for this barre
-        let minString = 7;
-        let maxString = 0;
-        position.frets.forEach((fret, idx) => {
-          if (fret === barreFret) {
-            const guitarString = 6 - idx;
-            minString = Math.min(minString, guitarString);
-            maxString = Math.max(maxString, guitarString);
-          }
-        });
-        if (maxString > minString) {
-          barres.push({
-            fromString: maxString,
-            toString: minString,
-            fret: barreFret,
-          });
-        }
-      });
-    }
-
-    chart
-      .configure({
-        strings: 6,
-        frets: 4,
-        position: position.baseFret,
-        tuning: ['E', 'A', 'D', 'G', 'B', 'E'],
-        fretLabelPosition: FretLabelPosition.RIGHT,
-        nutWidth: position.baseFret === 1 ? 5 : 0,
-        barreChordRadius: 0.3,
-        style: ChordStyle.normal,
-        color: '#333',
-        emptyStringIndicatorSize: 0.5,
-      })
-      .chord({
-        fingers,
-        barres,
-      })
-      .draw();
-
-    return () => {
-      if (containerRef.current) {
-        containerRef.current.innerHTML = '';
-      }
-    };
-  }, [position]);
-
-  if (!position) {
-    return (
-      <div
-        className="flex items-center justify-center bg-gray-100 rounded border border-gray-200"
-        style={{ width, height }}
-      >
-        <span className="text-xs text-gray-500">No diagram</span>
-      </div>
-    );
-  }
+  const addNew = () =>
+    openEditor({ chordName, initial: voicing?.position ?? null, customIndex: null });
 
   return (
     <div className="flex flex-col items-center">
       {showTitle && (
-        <div className="font-bold text-sm mb-1">{chordName}</div>
+        <div className="font-bold text-sm mb-1 flex items-center gap-1">
+          {chordName}
+          {voicing?.customIndex != null && (
+            <span className="text-[10px] font-normal px-1 rounded bg-amber-100 text-amber-800">
+              custom
+            </span>
+          )}
+        </div>
       )}
-      <div
-        ref={containerRef}
-        style={{ width, height }}
-        className="chord-diagram"
-      />
-      {positions.length > 1 && onVoicingChange && (
-        <div className="flex items-center gap-1 -mt-1">
+
+      {voicing ? (
+        interactive ? (
           <button
-            onClick={() => onVoicingChange((voicingIndex - 1 + positions.length) % positions.length)}
-            className="text-xs px-1 py-0.5 bg-gray-200 rounded hover:bg-gray-300"
-            disabled={positions.length <= 1}
+            type="button"
+            onClick={editCurrent}
+            title="Click to edit the tab for this voicing"
+            className="rounded hover:bg-blue-50 hover:ring-2 hover:ring-blue-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
           >
-            &lt;
+            <FretboardDiagram position={voicing.position} size={size} />
           </button>
-          <span className="text-xs text-gray-500">
-            {voicingIndex + 1}/{positions.length}
-          </span>
+        ) : (
+          <FretboardDiagram position={voicing.position} size={size} />
+        )
+      ) : interactive ? (
+        <button
+          type="button"
+          onClick={addNew}
+          className="flex flex-col items-center justify-center gap-1 bg-gray-50 rounded border border-dashed border-gray-300 text-gray-500 hover:border-blue-400 hover:text-blue-600"
+          style={{ width, height }}
+        >
+          <span className="text-xs">No diagram</span>
+          <span className="text-xs font-medium">+ Add tab</span>
+        </button>
+      ) : (
+        <div
+          className="flex items-center justify-center bg-gray-100 rounded border border-gray-200"
+          style={{ width, height }}
+        >
+          <span className="text-xs text-gray-500">No diagram</span>
+        </div>
+      )}
+
+      {interactive && voicing && (
+        <div className="flex items-center gap-1 -mt-1">
+          {voicings.length > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={() => select(chordName, (index - 1 + voicings.length) % voicings.length)}
+                className="text-xs px-1 py-0.5 bg-gray-200 rounded hover:bg-gray-300"
+                aria-label="Previous voicing"
+              >
+                &lt;
+              </button>
+              <span className="text-xs text-gray-500">
+                {index + 1}/{voicings.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => select(chordName, (index + 1) % voicings.length)}
+                className="text-xs px-1 py-0.5 bg-gray-200 rounded hover:bg-gray-300"
+                aria-label="Next voicing"
+              >
+                &gt;
+              </button>
+            </>
+          )}
           <button
-            onClick={() => onVoicingChange((voicingIndex + 1) % positions.length)}
-            className="text-xs px-1 py-0.5 bg-gray-200 rounded hover:bg-gray-300"
-            disabled={positions.length <= 1}
+            type="button"
+            onClick={addNew}
+            title="Add your own voicing for this chord"
+            className="text-xs px-1.5 py-0.5 text-blue-700 bg-blue-50 rounded hover:bg-blue-100"
           >
-            &gt;
+            + tab
           </button>
         </div>
       )}
