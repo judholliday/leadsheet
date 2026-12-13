@@ -1,5 +1,6 @@
 import { useCallback, useRef } from 'react';
 import { useLeadSheetStore } from '../store/leadSheetStore';
+import { useAudioStore } from '../store/audioStore';
 import type { LeadSheet } from '../types';
 
 interface LeadSheetFile {
@@ -57,6 +58,8 @@ export function useFileOperations(
           }
 
           loadLeadSheet(data.leadSheet);
+          // A loaded sheet has no recording behind it.
+          useAudioStore.getState().setSource(null);
           if (data.voicingState) {
             setVoicingState(data.voicingState);
           }

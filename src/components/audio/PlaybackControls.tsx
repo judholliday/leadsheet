@@ -1,0 +1,88 @@
+import { useEffect } from 'react';
+import { useLeadSheetStore, DEFAULT_TEMPO } from '../../store/leadSheetStore';
+import { useAudioStore } from '../../store/audioStore';
+import { player } from '../../lib/audio/player';
+
+interface Props {
+  voicingState: Record<string, number>;
+}
+
+export function PlaybackControls({ voicingState }: Props) {
+  const { leadSheet, setTempo } = useLeadSheetStore();
+  const { source, isPlaying, metronome, withRecording, setPlaying, setPosition, setMetronome, setWithRecording } =
+    useAudioStore();
+
+  const tempo = leadSheet.tempo ?? DEFAULT_TEMPO;
+  const hasChords = leadSheet.measures.some((m) => m.chords.length > 0);
+  // The recording only lines up while the sheet keeps the same bar length.
+  const recordingUsable = !!source && source.beatsPerBar === leadSheet.timeSignature.beats;
+  const useRecording = recordingUsable && withRecording;
+
+  useEffect(() => () => player.stop(), []);
+
+  const toggle = async () => {
+    if (isPlaying) {
+      player.stop();
+      return;
+    }
+    setPlaying(true);
+    await player.play(leadSheet, {
+      tempo,
+      voicingState,
+      metronome,
+      original: useRecording ? { buffer: source!.buffer, beatTimes: source!.beatTimes } : undefined,
+      onPosition: (pos) => {
+        setPosition(pos);
+        if (!pos) setPlaying(false);
+      },
+    });
+  };
+
+  return (
+    <div className="flex items-center gap-2 text-sm">
+      <button
+        onClick={toggle}
+        disabled={!hasChords}
+        className={`px-3 py-1.5 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 ${
+          isPlaying ? 'bg-gray-800 text-white hover:bg-gray-700' : 'bg-green-600 text-white hover:bg-green-700'
+        }`}
+        title={hasChords ? 'Play the chords' : 'Add some chords first'}
+      >
+        {isPlaying ? '■ Stop' : '▶ Play'}
+      </button>
+      <label className="flex items-center gap-1 text-gray-600" title={useRecording ? 'Following the recording’s tempo' : ''}>
+        <input
+          type="number"
+          min={30}
+          max={300}
+          value={tempo}
+          disabled={isPlaying || useRecording}
+          onChange={(e) => {
+            const v = Number(e.target.value);
+            if (v >= 30 && v <= 300) setTempo(v);
+          }}
+          className="w-16 border border-gray-300 rounded px-1 py-1 disabled:bg-gray-100"
+        />
+        BPM
+      </label>
+      <label className="flex items-center gap-1 text-gray-600">
+        <input type="checkbox" checked={metronome} disabled={isPlaying} onChange={(e) => setMetronome(e.target.checked)} />
+        Click
+      </label>
+      {source && (
+        <label
+          className="flex items-center gap-1 text-gray-600"
+          title={recordingUsable ? source.name : 'The time signature was changed, so the recording no longer lines up'}
+        >
+          <input
+            type="checkbox"
+            checked={useRecording}
+            disabled={isPlaying || !recordingUsable}
+            onChange={(e) => setWithRecording(e.target.checked)}
+          />
+          With recording
+        </label>
+      )}
+    </div>
+  );
+}

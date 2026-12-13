@@ -19,6 +19,8 @@ export interface LeadSheet {
   title: string;
   keySignature: string;
   timeSignature: TimeSignature;
+  /** Playback tempo in beats per minute. Older saved sheets may not have one. */
+  tempo?: number;
   measures: Measure[];
 }
 

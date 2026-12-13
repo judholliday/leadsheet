@@ -19,6 +19,7 @@ interface LeadSheetState {
   setTitle: (title: string) => void;
   setKeySignature: (key: string) => void;
   setTimeSignature: (timeSignature: TimeSignature) => void;
+  setTempo: (tempo: number) => void;
   addChord: (chord: Omit<ChordEntry, 'id'>) => void;
   updateChord: (measureIndex: number, chordId: string, updates: Partial<ChordEntry>) => void;
   removeChord: (measureIndex: number, chordId: string) => void;
@@ -35,8 +36,11 @@ const initialLeadSheet: LeadSheet = {
   title: 'Untitled Lead Sheet',
   keySignature: 'C',
   timeSignature: { beats: 4, noteValue: 4 },
+  tempo: 100,
   measures: [createEmptyMeasure()],
 };
+
+export const DEFAULT_TEMPO = 100;
 
 export const useLeadSheetStore = create<LeadSheetState>((set) => ({
   leadSheet: initialLeadSheet,
@@ -57,6 +61,11 @@ export const useLeadSheetStore = create<LeadSheetState>((set) => ({
   setTimeSignature: (timeSignature) =>
     set((state) => ({
       leadSheet: { ...state.leadSheet, timeSignature },
+    })),
+
+  setTempo: (tempo) =>
+    set((state) => ({
+      leadSheet: { ...state.leadSheet, tempo },
     })),
 
   addChord: (chord) =>

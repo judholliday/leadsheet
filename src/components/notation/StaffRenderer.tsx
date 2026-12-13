@@ -4,6 +4,7 @@ import type { LeadSheet, Measure, ChordEntry } from '../../types';
 import { ChordEditor } from './ChordEditor';
 import { AddChordDialog } from './AddChordDialog';
 import { useLeadSheetStore } from '../../store/leadSheetStore';
+import { useAudioStore } from '../../store/audioStore';
 import {
   LAYOUT,
   mapKeySignatureToVexFlow,
@@ -41,6 +42,7 @@ export function StaffRenderer({ leadSheet, topMargin = LAYOUT.CHORD_LEGEND_TOP_M
   const [editingChord, setEditingChord] = useState<EditingChord | null>(null);
   const [addingChord, setAddingChord] = useState<AddingChord | null>(null);
   const { updateChord, removeChord, addChord, setCurrentMeasureIndex } = useLeadSheetStore();
+  const playingMeasure = useAudioStore((s) => s.position?.measureIndex ?? null);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -146,6 +148,19 @@ export function StaffRenderer({ leadSheet, topMargin = LAYOUT.CHORD_LEGEND_TOP_M
   return (
     <div className="staff-renderer-container overflow-x-auto relative">
       <div ref={containerRef} className="staff-renderer" />
+
+      {/* Highlight the measure being played */}
+      {playingMeasure !== null && playingMeasure < leadSheet.measures.length && (
+        <div
+          className="absolute bg-yellow-200/70 mix-blend-multiply rounded pointer-events-none"
+          style={{
+            left: `${calculateMeasureX(playingMeasure)}px`,
+            top: `${calculateSystemY(getSystemIndex(playingMeasure), topMargin) - 25}px`,
+            width: `${calculateMeasureWidth(playingMeasure)}px`,
+            height: '110px',
+          }}
+        />
+      )}
 
       {/* Clickable measure areas for adding chords */}
       <div className="measure-click-areas absolute inset-0 pointer-events-none z-10">

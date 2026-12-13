@@ -4,6 +4,9 @@ import { ChordInput } from './components/leadsheet';
 import { VoiceInput, TranscriptDisplay } from './components/voice';
 import { ChordDiagramPanel } from './components/guitar';
 import { ExportButton } from './components/pdf';
+import { DetectChordsDialog, PlaybackControls } from './components/audio';
+import { useAudioStore } from './store/audioStore';
+import { player } from './lib/audio/player';
 import { StaffRenderer } from './components/notation/StaffRenderer';
 import { ChordLegend } from './components/notation/ChordLegend';
 import { useFileOperations } from './hooks';
@@ -15,6 +18,8 @@ const VOICING_STATE_KEY = 'leadsheet-voicing-state';
 function App() {
   const [selectedChord, setSelectedChord] = useState<string | null>(null);
   const [voicingState, setVoicingState] = useState<Record<string, number>>({});
+  const [detectOpen, setDetectOpen] = useState(false);
+  const setSourceRecording = useAudioStore((s) => s.setSource);
 
   const { leadSheet, addMeasure, resetLeadSheet, loadLeadSheet } = useLeadSheetStore();
 
@@ -63,14 +68,16 @@ function App() {
 
   const handleNew = useCallback(() => {
     if (confirm('Are you sure you want to start over? This will clear all your work.')) {
+      player.stop();
       resetLeadSheet();
+      setSourceRecording(null);
       setVoicingState({});
       setSelectedChord(null);
       // Clear autosave
       localStorage.removeItem(AUTOSAVE_KEY);
       localStorage.removeItem(VOICING_STATE_KEY);
     }
-  }, [resetLeadSheet]);
+  }, [resetLeadSheet, setSourceRecording]);
 
   return (
     <div className="min-h-screen bg-gray-100 flex flex-col">
@@ -101,6 +108,17 @@ function App() {
           </button>
 
           <ExportButton />
+
+          <div className="w-px h-6 bg-gray-300 mx-2" />
+
+          <button
+            onClick={() => setDetectOpen(true)}
+            className="px-3 py-1.5 text-sm bg-white border border-gray-300 rounded hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          >
+            🎧 Detect chords from audio
+          </button>
+
+          <PlaybackControls voicingState={voicingState} />
 
           <div className="flex-1" />
 
@@ -147,6 +165,8 @@ function App() {
           />
         </div>
       </div>
+
+      {detectOpen && <DetectChordsDialog onClose={() => setDetectOpen(false)} voicingState={voicingState} />}
     </div>
   );
 }

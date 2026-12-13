@@ -35,6 +35,19 @@ A lead sheet is a simplified form of musical notation used by musicians to commu
 - **Click to Edit**: Click any chord to edit or delete
 - **Click to Add**: Click any measure to add a chord
 
+### Chords from Audio (test version)
+- **Detect chords from audio**: Record with the microphone (play your guitar, or play a song from a phone/speaker near the computer), open an audio/video file, or try a built-in demo
+- **What it finds**: Tempo, beats, time signature (3/4 vs 4/4), key, and a chord per beat (major, minor, 7, maj7, m7)
+- **Review before applying**: Change key or time signature, fix half/double tempo (½× / 2×), and listen to the detected chords together with the recording
+- **Runs locally**: Analysis runs in a Web Worker in the browser; no audio is uploaded
+- **Expect to fix some chords**: Works best on clear guitar or piano; full band mixes, extended chords (9ths, 13ths) and slash chords are less reliable
+
+### Playback
+- **Play the lead sheet**: Strums each chord using the voicing shown in its chord diagram, with a bass note on chord changes
+- **Tempo and click**: Set BPM (saved with the sheet) and turn on a metronome click
+- **With recording**: After detecting chords, play them over the original recording to check they match
+- **Follow along**: The measure being played is highlighted
+
 ### Data Management
 - **Auto-Save**: Automatically saves to browser localStorage on every change
 - **File Export/Import**: Save and load lead sheets as `.leadsheet.json` files
@@ -64,6 +77,9 @@ npm run build
 
 # Preview production build
 npm run preview
+
+# Run tests (audio detection is checked against the demo songs)
+npm test
 ```
 
 ### Development Server
@@ -125,12 +141,24 @@ src/
 │   ├── pdf/                 # PDF export components
 │   │   ├── PDFDocument.tsx         # React-PDF document structure
 │   │   └── ExportButton.tsx        # Export to PDF button
+│   ├── audio/               # Chord detection dialog and playback controls
+│   │   ├── DetectChordsDialog.tsx  # Record/upload/demo -> analyse -> review -> apply
+│   │   └── PlaybackControls.tsx    # Play/stop, tempo, click, play with recording
 │   └── voice/               # Voice recognition components
 │       ├── VoiceInput.tsx          # Microphone button and voice recording
 │       └── TranscriptDisplay.tsx   # Real-time voice transcript
 ├── hooks/
 │   └── useFileOperations.ts        # File save/load logic
 ├── lib/
+│   ├── audio/                      # Audio analysis and playback
+│   │   ├── analysis.ts             # Beats, tempo, meter, key and chord detection (pure TS)
+│   │   ├── analysis.worker.ts      # Runs analysis off the main thread
+│   │   ├── toLeadSheet.ts          # Per-beat chords -> measures
+│   │   ├── schedule.ts             # Lead sheet -> timed strums and clicks
+│   │   ├── guitarSynth.ts          # Karplus-Strong plucked strings
+│   │   ├── player.ts               # Web Audio playback
+│   │   ├── decode.ts               # File decoding, resampling, microphone recording
+│   │   └── demoSongs.ts            # Built-in demo progressions
 │   ├── chordParser/                # Chord input parsing
 │   │   └── index.ts                # Parse text/voice input to chord data
 │   └── guitar/                     # Chord data and voicing logic
@@ -232,9 +260,21 @@ Chord diagrams use @tombatossals/chords-db:
 
 - No melody note input (staff displays chords only)
 - No lyrics support
-- No playback functionality
+- Playback is chords only (strummed guitar sound); no melody
+- Audio chord detection is a first version: simple chord types only, 6/8 and 2/4 are never detected automatically (choose them in the review step), and the source recording is kept in memory only (not saved)
 - Single staff per system (no multi-instrument)
 - Voice recognition requires browser support (Web Speech API)
+
+### Audio Detection Notes
+
+How `src/lib/audio/analysis.ts` works:
+1. **Beats**: spectral-flux onset envelope -> tempo by autocorrelation (with a prior around 110 BPM) -> dynamic-programming beat tracker
+2. **Chroma**: 8192-point FFT, spectral peaks only, folded into 12 pitch classes, averaged per beat
+3. **Meter**: for 3 and 4 beats per bar, find the bar phase where harmonic change and accents line up best (4/4 favoured on near ties)
+4. **Chords**: correlation with chord templates that include harmonics, smoothed with Viterbi; chord changes are cheap on downbeats and dearer mid-bar
+5. **Key**: which chords are diatonic, how often the home chord appears, first/last chord, plus Krumhansl profiles
+
+`src/lib/audio/__tests__/detection.test.ts` renders the demo songs with the guitar synth and checks tempo, meter, key and chord accuracy. Synthetic audio is easier than real recordings, so treat passing tests as a floor, not proof of real-world accuracy.
 
 ### Testing Considerations
 
