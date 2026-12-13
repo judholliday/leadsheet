@@ -3,17 +3,11 @@ import { ChordDiagram } from '../guitar/ChordDiagram';
 import { getUniqueChordNames } from '../../lib/guitar';
 import type { Measure } from '../../types';
 
-interface VoicingState {
-  [chordName: string]: number;
-}
-
 interface ChordLegendProps {
   measures: Measure[];
-  voicingState: VoicingState;
-  onVoicingChange: (chordName: string, index: number) => void;
 }
 
-export function ChordLegend({ measures, voicingState, onVoicingChange }: ChordLegendProps) {
+export function ChordLegend({ measures }: ChordLegendProps) {
   const uniqueChords = useMemo(
     () => getUniqueChordNames(measures),
     [measures]
@@ -29,13 +23,7 @@ export function ChordLegend({ measures, voicingState, onVoicingChange }: ChordLe
       <div className="flex flex-wrap gap-5">
         {uniqueChords.map((chordName) => (
           <div key={chordName} className="flex-shrink-0">
-            <ChordDiagram
-              chordName={chordName}
-              voicingIndex={voicingState[chordName] || 0}
-              size="medium"
-              showTitle={true}
-              onVoicingChange={(index) => onVoicingChange(chordName, index)}
-            />
+            <ChordDiagram chordName={chordName} size="medium" showTitle={true} />
           </div>
         ))}
       </div>

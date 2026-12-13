@@ -1,26 +1,28 @@
 import { useCallback, useRef } from 'react';
 import { useLeadSheetStore } from '../store/leadSheetStore';
 import { useAudioStore } from '../store/audioStore';
+import { useVoicingStore, type CustomVoicings, type VoicingSelection } from '../store/voicingStore';
 import type { LeadSheet } from '../types';
 
 interface LeadSheetFile {
   version: 1;
   leadSheet: LeadSheet;
-  voicingState: Record<string, number>;
+  voicingState: VoicingSelection;
+  /** Added after version 1 shipped; absent in older files. */
+  customVoicings?: CustomVoicings;
 }
 
-export function useFileOperations(
-  voicingState: Record<string, number>,
-  setVoicingState: (state: Record<string, number>) => void
-) {
+export function useFileOperations() {
   const { leadSheet, loadLeadSheet } = useLeadSheetStore();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const saveFile = useCallback(() => {
+    const { selected, custom } = useVoicingStore.getState();
     const fileData: LeadSheetFile = {
       version: 1,
       leadSheet,
-      voicingState,
+      voicingState: selected,
+      customVoicings: custom,
     };
 
     const blob = new Blob([JSON.stringify(fileData, null, 2)], {
@@ -35,7 +37,7 @@ export function useFileOperations(
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-  }, [leadSheet, voicingState]);
+  }, [leadSheet]);
 
   const loadFile = useCallback(() => {
     // Create hidden file input
@@ -60,9 +62,7 @@ export function useFileOperations(
           loadLeadSheet(data.leadSheet);
           // A loaded sheet has no recording behind it.
           useAudioStore.getState().setSource(null);
-          if (data.voicingState) {
-            setVoicingState(data.voicingState);
-          }
+          useVoicingStore.getState().load(data.voicingState ?? {}, data.customVoicings ?? {});
         } catch (error) {
           console.error('Failed to load file:', error);
           alert('Failed to load file. Please make sure it\'s a valid lead sheet file.');
@@ -76,7 +76,7 @@ export function useFileOperations(
     }
 
     fileInputRef.current.click();
-  }, [loadLeadSheet, setVoicingState]);
+  }, [loadLeadSheet]);
 
   return {
     saveFile,

@@ -4,6 +4,7 @@
  * can hear whether the detected chords match.
  */
 import type { LeadSheet } from '../../types';
+import type { ChordPosition } from '../guitar';
 import { buildSchedule } from './schedule';
 import type { BeatMarker } from './schedule';
 import { noteEndTimes, pluck } from './guitarSynth';
@@ -12,6 +13,8 @@ import { getAudioContext } from './decode';
 export interface PlayOptions {
   tempo: number;
   voicingState?: Record<string, number>;
+  /** User-defined tab voicings, listed before the built-in ones. */
+  customVoicings?: Record<string, ChordPosition[]>;
   chords?: boolean;
   metronome?: boolean;
   /** Play the source recording too, aligned with these beat times. */
@@ -56,11 +59,12 @@ export class Player {
     const beatTimes = original?.beatTimes;
 
     // Seconds from the sheet's first beat to where playback starts.
-    const full = buildSchedule(sheet, { tempo: options.tempo, voicingState: options.voicingState, beatTimes, bass: true });
+    const full = buildSchedule(sheet, { tempo: options.tempo, voicingState: options.voicingState, customVoicings: options.customVoicings, beatTimes, bass: true });
     const offset = full.beats[fromBeat]?.time ?? 0;
     const schedule = buildSchedule(sheet, {
       tempo: options.tempo,
       voicingState: options.voicingState,
+      customVoicings: options.customVoicings,
       beatTimes,
       bass: true,
       offset,

@@ -3,21 +3,11 @@ import { useLeadSheetStore } from '../../store/leadSheetStore';
 import { ChordDiagram } from './ChordDiagram';
 import { getUniqueChordNames } from '../../lib/guitar';
 
-interface VoicingState {
-  [chordName: string]: number;
-}
-
 interface ChordDiagramPanelProps {
-  voicingState: VoicingState;
-  onVoicingChange: (chordName: string, index: number) => void;
   selectedChord: string | null;
 }
 
-export function ChordDiagramPanel({
-  voicingState,
-  onVoicingChange,
-  selectedChord,
-}: ChordDiagramPanelProps) {
+export function ChordDiagramPanel({ selectedChord }: ChordDiagramPanelProps) {
   const { leadSheet } = useLeadSheetStore();
 
   const uniqueChords = useMemo(
@@ -35,7 +25,10 @@ export function ChordDiagramPanel({
 
   return (
     <div className="p-4">
-      <h3 className="font-bold text-lg mb-4">Chord Diagrams</h3>
+      <h3 className="font-bold text-lg mb-1">Chord Diagrams</h3>
+      <p className="text-xs text-gray-500 mb-4">
+        Click a diagram to edit its tab, or use + tab to add your own variation.
+      </p>
       <div className="flex flex-wrap gap-4">
         {uniqueChords.map((chordName) => (
           <div
@@ -46,12 +39,7 @@ export function ChordDiagramPanel({
                 : 'border-transparent'
             }`}
           >
-            <ChordDiagram
-              chordName={chordName}
-              voicingIndex={voicingState[chordName] || 0}
-              size="medium"
-              onVoicingChange={(index) => onVoicingChange(chordName, index)}
-            />
+            <ChordDiagram chordName={chordName} size="medium" />
           </div>
         ))}
       </div>

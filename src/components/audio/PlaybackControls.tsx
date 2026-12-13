@@ -2,12 +2,10 @@ import { useEffect } from 'react';
 import { useLeadSheetStore, DEFAULT_TEMPO } from '../../store/leadSheetStore';
 import { useAudioStore } from '../../store/audioStore';
 import { player } from '../../lib/audio/player';
+import { useVoicingStore } from '../../store/voicingStore';
 
-interface Props {
-  voicingState: Record<string, number>;
-}
-
-export function PlaybackControls({ voicingState }: Props) {
+export function PlaybackControls() {
+  const { selected: voicingState, custom: customVoicings } = useVoicingStore();
   const { leadSheet, setTempo } = useLeadSheetStore();
   const { source, isPlaying, metronome, withRecording, setPlaying, setPosition, setMetronome, setWithRecording } =
     useAudioStore();
@@ -29,6 +27,7 @@ export function PlaybackControls({ voicingState }: Props) {
     await player.play(leadSheet, {
       tempo,
       voicingState,
+      customVoicings,
       metronome,
       original: useRecording ? { buffer: source!.buffer, beatTimes: source!.beatTimes } : undefined,
       onPosition: (pos) => {

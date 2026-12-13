@@ -3,7 +3,7 @@
  * playback and by offline rendering of demo audio.
  */
 import type { LeadSheet } from '../../types';
-import { getChordPositions, rankVoicings } from '../guitar';
+import { getChordPositions, rankVoicings, type ChordPosition } from '../guitar';
 
 export interface NoteEvent {
   time: number;
@@ -33,6 +33,8 @@ export interface Schedule {
 export interface ScheduleOptions {
   tempo: number;
   voicingState?: Record<string, number>;
+  /** User-defined tab voicings; selection indexes count these first (as in voicingStore). */
+  customVoicings?: Record<string, ChordPosition[]>;
   /**
    * Explicit audio times for each beat of the sheet (from analysis), so chords
    * line up with the original recording. Beats past the end are extrapolated.
@@ -47,8 +49,8 @@ export interface ScheduleOptions {
 }
 
 /** MIDI notes (low to high) for the chosen guitar voicing of a chord. */
-export function chordMidi(name: string, voicingIndex = 0): number[] {
-  const positions = rankVoicings(getChordPositions(name));
+export function chordMidi(name: string, voicingIndex = 0, custom: ChordPosition[] = []): number[] {
+  const positions = [...custom, ...rankVoicings(getChordPositions(name))];
   const pos = positions[voicingIndex] ?? positions[0];
   if (!pos) return [];
   return [...pos.midi].sort((a, b) => a - b);
@@ -76,7 +78,7 @@ export function buildSchedule(sheet: LeadSheet, options: ScheduleOptions): Sched
     let beatInMeasure = 0;
     for (const chord of measure.chords) {
       const voicing = options.voicingState?.[chord.name] ?? chord.voicingIndex ?? 0;
-      const midi = chordMidi(chord.name, voicing);
+      const midi = chordMidi(chord.name, voicing, options.customVoicings?.[chord.name]);
       for (let b = 0; b < chord.beats && beatInMeasure < perBar; b++) {
         const time = beatTime(k + beatInMeasure) - t0;
         const isChange = b === 0;

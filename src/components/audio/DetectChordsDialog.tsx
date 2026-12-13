@@ -12,6 +12,7 @@ import { DEMO_SONGS } from '../../lib/audio/demoSongs';
 import { buildSchedule } from '../../lib/audio/schedule';
 import { renderSchedule } from '../../lib/audio/guitarSynth';
 import { player } from '../../lib/audio/player';
+import { useVoicingStore } from '../../store/voicingStore';
 
 const KEYS = ['C', 'G', 'D', 'A', 'E', 'B', 'F#', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F'];
 const METERS = [
@@ -36,7 +37,6 @@ interface Source {
 
 interface Props {
   onClose: () => void;
-  voicingState: Record<string, number>;
 }
 
 const button =
@@ -50,7 +50,8 @@ function describeConfidence(c: number): string {
   return 'not sure: check this';
 }
 
-export function DetectChordsDialog({ onClose, voicingState }: Props) {
+export function DetectChordsDialog({ onClose }: Props) {
+  const { selected: voicingState, custom: customVoicings } = useVoicingStore();
   const [step, setStep] = useState<Step>({ kind: 'choose' });
   const [source, setSource] = useState<Source | null>(null);
   const [result, setResult] = useState<AnalysisResult | null>(null);
@@ -200,6 +201,7 @@ export function DetectChordsDialog({ onClose, voicingState }: Props) {
     await player.play(draftSheet, {
       tempo: draftSheet.tempo ?? 100,
       voicingState,
+      customVoicings,
       original: withRecording ? { buffer: source.buffer, beatTimes: detected.sheetBeatTimes, volume: 0.9 } : undefined,
       onPosition: (pos) => {
         setPreviewPos(pos ? pos.measureIndex : null);

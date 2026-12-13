@@ -10,7 +10,8 @@ import {
   Circle,
 } from '@react-pdf/renderer';
 import type { LeadSheet, Measure as MeasureType } from '../../types';
-import { getRecommendedVoicing, type ChordPosition } from '../../lib/guitar';
+import type { ChordPosition } from '../../lib/guitar';
+import { diagramFretCount } from '../../lib/guitar/tab';
 
 const styles = StyleSheet.create({
   page: {
@@ -64,9 +65,11 @@ const styles = StyleSheet.create({
 
 interface PDFDocumentProps {
   leadSheet: LeadSheet;
+  /** The voicing to print for each chord (what the user selected on screen). */
+  getPosition: (chordName: string) => ChordPosition | null;
 }
 
-export function LeadSheetPDFDocument({ leadSheet }: PDFDocumentProps) {
+export function LeadSheetPDFDocument({ leadSheet, getPosition }: PDFDocumentProps) {
   const uniqueChords = getUniqueChordNames(leadSheet.measures);
 
   return (
@@ -91,7 +94,7 @@ export function LeadSheetPDFDocument({ leadSheet }: PDFDocumentProps) {
               {uniqueChords.map((chordName) => (
                 <View key={chordName} style={styles.diagramContainer}>
                   <Text style={styles.diagramTitle}>{chordName}</Text>
-                  <PDFChordDiagram chordName={chordName} />
+                  <PDFChordDiagram position={getPosition(chordName)} />
                 </View>
               ))}
             </View>
@@ -325,9 +328,7 @@ function renderKeySignature(x: number, staffTop: number, keySignature: string) {
   return null;
 }
 
-function PDFChordDiagram({ chordName }: { chordName: string }) {
-  const position = getRecommendedVoicing(chordName);
-
+function PDFChordDiagram({ position }: { position: ChordPosition | null }) {
   if (!position) {
     return (
       <View style={{ width: 60, height: 70, justifyContent: 'center', alignItems: 'center' }}>
@@ -344,7 +345,7 @@ function ChordDiagramSvg({ position }: { position: ChordPosition }) {
   const height = 75;
   const padding = 8;
   const stringSpacing = (width - padding * 2) / 5;
-  const fretCount = 4;
+  const fretCount = diagramFretCount(position);
 
   const stringX = (i: number) => padding + i * stringSpacing;
   const fretY = (i: number) => padding + 12 + i * ((height - padding - 20) / fretCount);
@@ -392,7 +393,8 @@ function ChordDiagramSvg({ position }: { position: ChordPosition }) {
 
       {/* Finger positions */}
       {position.frets.map((fret, stringIdx) => {
-        const x = stringX(5 - stringIdx);
+        // frets[] runs low E -> high e, drawn left to right like the on-screen diagrams
+        const x = stringX(stringIdx);
         if (fret === -1) {
           // Muted string (X)
           return (
