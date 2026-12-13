@@ -218,8 +218,6 @@ export function DetectChordsDialog({ onClose, voicingState }: Props) {
 
   const apply = () => {
     if (!draftSheet || !detected || !source) return;
-    const hasWork = leadSheet.measures.some((m) => m.chords.length > 0);
-    if (hasWork && !confirm('Replace the current lead sheet with the detected chords?')) return;
     player.stop();
     loadLeadSheet(draftSheet);
     setSourceRecording({
@@ -230,6 +228,8 @@ export function DetectChordsDialog({ onClose, voicingState }: Props) {
     });
     onClose();
   };
+
+  const hasWork = leadSheet.measures.some((m) => m.chords.length > 0);
 
   const reset = () => {
     player.stop();
@@ -454,8 +454,12 @@ export function DetectChordsDialog({ onClose, voicingState }: Props) {
                 <button onClick={reset} className={button}>
                   Start over
                 </button>
-                <button onClick={apply} className={primary}>
-                  Use these chords
+                <button
+                  onClick={apply}
+                  className={primary}
+                  title={hasWork ? 'Your current chords will be replaced' : undefined}
+                >
+                  {hasWork ? 'Replace my sheet with these chords' : 'Use these chords'}
                 </button>
               </div>
             </div>
