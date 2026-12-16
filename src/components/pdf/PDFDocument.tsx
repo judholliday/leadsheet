@@ -9,6 +9,7 @@ import {
   Rect,
   Circle,
   Path,
+  G,
 } from '@react-pdf/renderer';
 import type { LeadSheet, Measure as MeasureType } from '../../types';
 import type { ChordPosition } from '../../lib/guitar';
@@ -111,10 +112,21 @@ export function LeadSheetPDFDocument({ leadSheet, getPosition }: PDFDocumentProp
   );
 }
 
+/** Left edge of the bar at `index` within a line. */
+function measureX(index: number): number {
+  return STAFF.MARGIN_LEFT + (index === 0 ? 0 : STAFF.FIRST_MEASURE_WIDTH + (index - 1) * STAFF.MEASURE_WIDTH);
+}
+
+function measureWidth(index: number): number {
+  return index === 0 ? STAFF.FIRST_MEASURE_WIDTH : STAFF.MEASURE_WIDTH;
+}
+
 // Staff notation constants
 const STAFF = {
   MEASURES_PER_SYSTEM: 4,
-  MEASURE_WIDTH: 120,
+  MEASURE_WIDTH: 110,
+  /** The first bar of each line is wider, to fit the clef, key and time signature. */
+  FIRST_MEASURE_WIDTH: 160,
   STAFF_HEIGHT: 80,
   SYSTEM_SPACING: 100,
   LINE_SPACING: 8,
@@ -159,7 +171,7 @@ function PDFStaffSystem({
   const yOffset = 0;
 
   return (
-    <Svg height={STAFF.STAFF_HEIGHT} width={500}>
+    <Svg height={STAFF.STAFF_HEIGHT} width={measureX(STAFF.MEASURES_PER_SYSTEM) + 2}>
       {/* Render staff lines */}
       {Array.from({ length: 5 }).map((_, lineIndex) => {
         const y = yOffset + 25 + lineIndex * STAFF.LINE_SPACING;
@@ -168,7 +180,7 @@ function PDFStaffSystem({
             key={`staff-line-${lineIndex}`}
             x1={STAFF.MARGIN_LEFT}
             y1={y}
-            x2={STAFF.MARGIN_LEFT + measures.length * STAFF.MEASURE_WIDTH}
+            x2={measureX(measures.length)}
             y2={y}
             stroke="#000"
             strokeWidth={0.5}
@@ -179,8 +191,10 @@ function PDFStaffSystem({
       {/* Render measures */}
       {measures.map((measure, measureIndex) => {
         const globalIndex = startMeasureIndex + measureIndex;
-        const x = STAFF.MARGIN_LEFT + measureIndex * STAFF.MEASURE_WIDTH;
-        const isFirst = globalIndex === 0;
+        const x = measureX(measureIndex);
+        // Every line starts with the clef and key; only the first also has the time signature.
+        const isFirst = measureIndex === 0;
+        const showTime = globalIndex === 0;
         const isLast = globalIndex === leadSheet.measures.length - 1;
 
         return (
@@ -188,8 +202,11 @@ function PDFStaffSystem({
             key={measure.id}
             measure={measure}
             x={x}
+            width={measureWidth(measureIndex)}
             y={yOffset}
             isFirst={isFirst}
+            showTime={showTime}
+            isLineEnd={measureIndex === measures.length - 1}
             isLast={isLast}
             leadSheet={leadSheet}
           />
@@ -202,20 +219,32 @@ function PDFStaffSystem({
 function PDFMeasureStaff({
   measure,
   x,
+  width,
   y,
   isFirst,
+  showTime,
+  isLineEnd,
   isLast,
   leadSheet,
 }: {
   measure: MeasureType;
   x: number;
+  width: number;
   y: number;
+  /** First bar of a line: draws the clef and key signature. */
   isFirst: boolean;
+  /** First bar of the piece: also draws the time signature. */
+  showTime: boolean;
+  /** Last bar of a line. */
+  isLineEnd: boolean;
   isLast: boolean;
   leadSheet: LeadSheet;
 }) {
   const staffTop = y + 25;
   const staffBottom = staffTop + 4 * STAFF.LINE_SPACING;
+  const timeX = x + 34 + keySignatureWidth(leadSheet.keySignature);
+  // Chords in a line's first bar start after the clef, key and time signature.
+  const chordStart = isFirst ? timeX - x + (showTime ? 14 : 0) : 10;
 
   return (
     <>
@@ -229,21 +258,26 @@ function PDFMeasureStaff({
         strokeWidth={isFirst ? 1.5 : 0.5}
       />
 
-      {/* Bar line at end of measure */}
+      {/* Plain bar line closing a line that the piece continues after */}
+      {isLineEnd && !isLast && (
+        <Line x1={x + width} y1={staffTop} x2={x + width} y2={staffBottom} stroke="#000" strokeWidth={0.5} />
+      )}
+
+      {/* Final bar line at the end of the piece */}
       {isLast && (
         <>
           <Line
-            x1={x + STAFF.MEASURE_WIDTH - 3}
+            x1={x + width - 3}
             y1={staffTop}
-            x2={x + STAFF.MEASURE_WIDTH - 3}
+            x2={x + width - 3}
             y2={staffBottom}
             stroke="#000"
             strokeWidth={0.5}
           />
           <Line
-            x1={x + STAFF.MEASURE_WIDTH}
+            x1={x + width}
             y1={staffTop}
-            x2={x + STAFF.MEASURE_WIDTH}
+            x2={x + width}
             y2={staffBottom}
             stroke="#000"
             strokeWidth={1.5}
@@ -251,32 +285,24 @@ function PDFMeasureStaff({
         </>
       )}
 
-      {/* Render treble clef symbol on first measure */}
-      {isFirst && (
-        <Text
-          x={x + 5}
-          y={staffTop + 28}
-          style={{ fontSize: 32, fontFamily: 'Helvetica' }}
-        >
-          𝄞
-        </Text>
-      )}
+      {/* Treble clef on the first measure of each line */}
+      {isFirst && renderTrebleClef(x + 5, staffTop)}
 
       {/* Key signature */}
-      {isFirst && renderKeySignature(x + 25, staffTop, leadSheet.keySignature)}
+      {isFirst && renderKeySignature(x + 29, staffTop, leadSheet.keySignature)}
 
       {/* Time signature */}
-      {isFirst && (
+      {showTime && (
         <>
           <Text
-            x={x + 30 + keySignatureWidth(leadSheet.keySignature)}
+            x={timeX}
             y={staffTop + 10}
             style={{ fontSize: 12, fontWeight: 'bold' }}
           >
             {leadSheet.timeSignature.beats}
           </Text>
           <Text
-            x={x + 30 + keySignatureWidth(leadSheet.keySignature)}
+            x={timeX}
             y={staffTop + 25}
             style={{ fontSize: 12, fontWeight: 'bold' }}
           >
@@ -291,7 +317,7 @@ function PDFMeasureStaff({
           .slice(0, chordIndex)
           .reduce((sum, c) => sum + c.beats, 0);
         const beatRatio = startBeat / leadSheet.timeSignature.beats;
-        const chordX = x + 10 + beatRatio * (STAFF.MEASURE_WIDTH - 20);
+        const chordX = x + chordStart + beatRatio * (width - chordStart - 10);
 
         return (
           <Text
@@ -306,6 +332,26 @@ function PDFMeasureStaff({
         );
       })}
     </>
+  );
+}
+
+/**
+ * Treble clef outline (SMuFL gClef, U+E050) from the Bravura font by Steinberg
+ * Media Technologies GmbH, licensed under the SIL Open Font License 1.1
+ * (https://openfontlicense.org). Font units: 1000 per em, one staff space is
+ * 250, y points up, and y = 0 is the G line the clef curls around.
+ * It's drawn as a path because the PDF's built-in fonts have no clef character.
+ */
+const G_CLEF_PATH =
+  'M376 415Q375 424 376 427Q378 430 382 434Q465 510 518 605Q570 700 572 815Q572 881 555 942Q538 1002 507 1048Q495 1066 480 1081Q464 1097 455 1098Q444 1097 425 1082Q406 1067 390 1050Q335 987 313 903Q291 819 292 739Q292 695 296 651Q301 607 306 575Q308 567 307 562Q306 558 297 551Q184 463 95 350Q5 237 0 87Q0 -48 90 -148Q180 -247 364 -252Q382 -252 400 -250Q418 -249 433 -246Q441 -244 444 -245Q447 -246 448 -255Q458 -307 466 -363Q474 -419 475 -456Q471 -563 418 -594Q365 -625 316 -622Q276 -621 256 -612Q236 -603 236 -593Q236 -588 243 -584Q251 -581 268 -576Q293 -570 313 -547Q334 -525 335 -482Q335 -440 310 -410Q285 -381 239 -380Q188 -381 160 -414Q132 -447 132 -495Q130 -548 170 -601Q211 -654 322 -658Q378 -661 446 -622Q513 -582 519 -458Q518 -413 509 -353Q499 -293 490 -244Q488 -236 491 -233Q493 -231 503 -227Q580 -196 625 -135Q670 -74 671 11Q670 110 606 180Q542 249 430 252Q411 251 407 254Q402 257 401 270ZM470 943Q495 943 512 923Q529 902 530 861Q527 778 473 710Q419 643 356 591Q351 586 348 588Q344 589 343 599Q340 619 339 643Q337 667 337 691Q340 809 381 876Q422 942 470 943ZM361 262Q364 249 361 245Q359 242 346 238Q279 214 241 162Q202 109 201 44Q202 -24 233 -70Q264 -115 316 -133Q322 -135 330 -137Q337 -139 343 -139Q349 -139 352 -136Q355 -133 355 -128Q355 -123 350 -120Q346 -117 340 -115Q308 -101 288 -72Q269 -43 268 -8Q269 35 295 66Q322 96 368 109Q380 112 383 111Q387 109 388 101L438 -197Q440 -205 437 -207Q435 -209 424 -211Q412 -213 398 -215Q383 -216 368 -216Q235 -214 158 -150Q82 -86 80 20Q78 64 95 123Q113 181 173 252Q218 301 254 334Q291 366 326 394Q333 400 336 399Q339 398 340 390ZM430 103Q428 112 430 115Q432 118 441 117Q503 110 545 66Q587 21 589 -46Q588 -94 563 -130Q538 -167 495 -188Q486 -193 483 -192Q480 -191 479 -182Z';
+
+function renderTrebleClef(x: number, staffTop: number) {
+  const scale = STAFF.LINE_SPACING / 250;
+  const gLineY = staffTop + 3 * STAFF.LINE_SPACING; // second line from the bottom
+  return (
+    <G transform={`translate(${x} ${gLineY}) scale(${scale} ${-scale})`}>
+      <Path d={G_CLEF_PATH} fill="#000" />
+    </G>
   );
 }
 
