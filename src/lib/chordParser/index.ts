@@ -149,7 +149,23 @@ export function parseChordInput(input: string): ParsedChord | null {
 }
 
 /**
- * Read a comma-separated list such as "C 4, Am 4, F 2, G 2".
+ * Split "G D/F# Em 2 C" into chord entries ("G", "D/F#", "Em 2", "C"): each
+ * chord symbol starts a new entry, and the words after it ("2", "for 2 beats")
+ * stay with it. Null if it doesn't start with a chord symbol.
+ */
+function splitAtChords(text: string): string[] | null {
+  const groups: string[][] = [];
+  for (const word of text.replace(/♯/g, '#').replace(/♭/g, 'b').split(/\s+/)) {
+    if (!/^\d+$/.test(word) && tryParseDirectChord(word)) groups.push([word]);
+    else if (groups.length) groups[groups.length - 1].push(word);
+    else return null;
+  }
+  return groups.map((g) => g.join(' '));
+}
+
+/**
+ * Read a list such as "C 4, Am 4, F 2, G 2" or "G D/F# Em C": commas
+ * (or ; and |) separate chords, and so do spaces between chord symbols.
  * Returns every chord, or the first error (naming the entry) if any entry fails.
  */
 export function parseChordList(input: string): { chords: ParsedChord[] } | { error: string } {
@@ -159,6 +175,13 @@ export function parseChordList(input: string): { chords: ParsedChord[] } | { err
   for (const part of parts) {
     const result = parseChordEntry(part);
     if ('error' in result) {
+      // Not one chord: maybe several separated by spaces ("G D/F# Em C").
+      const entries = splitAtChords(part);
+      const several = entries && entries.length > 1 ? entries.map(parseChordEntry) : null;
+      if (several && several.every((r) => 'chord' in r)) {
+        for (const r of several) if ('chord' in r) chords.push(r.chord);
+        continue;
+      }
       // Say which entry failed, unless the message already quotes it.
       const named = parts.length === 1 || result.error.includes(part);
       return { error: named ? result.error : `${part}: ${result.error}` };

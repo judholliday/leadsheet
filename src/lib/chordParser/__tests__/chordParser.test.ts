@@ -90,3 +90,33 @@ describe('parseVoiceCommand', () => {
     expect(toKeySignature('X')).toBeNull();
   });
 });
+
+describe('chord lists separated by spaces', () => {
+  const names = (input: string) => {
+    const r = parseChordList(input);
+    return 'chords' in r ? r.chords.map((c) => `${c.name}:${c.beats}`) : r.error;
+  };
+
+  it('splits chord symbols at spaces', () => {
+    expect(names('G D/F# Em C')).toEqual(['G:4', 'D/F#:4', 'Em:4', 'C:4']);
+    expect(names('am7 d7 gmaj7')).toEqual(['Am7:4', 'D7:4', 'Gmaj7:4']);
+  });
+
+  it('keeps beat counts with their chord', () => {
+    expect(names('C 2 Am7 2 F for 3 G')).toEqual(['C:2', 'Am7:2', 'F:3', 'G:4']);
+  });
+
+  it('mixes commas and spaces', () => {
+    expect(names('C Am, F G')).toEqual(['C:4', 'Am:4', 'F:4', 'G:4']);
+  });
+
+  it('still reads one chord with a space in it as one chord', () => {
+    expect(names('G 7')).toEqual(['G7:4']);
+    expect(names('a minor 7')).toEqual(['Am7:4']);
+    expect(names('C 2')).toEqual(['C:2']);
+  });
+
+  it('still explains what it could not read', () => {
+    expect(names('G hello')).toMatch(/Couldn't read/);
+  });
+});

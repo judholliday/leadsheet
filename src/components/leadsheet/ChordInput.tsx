@@ -32,7 +32,7 @@ export function ChordInput() {
             setInput(e.target.value);
             if (error) setError(null);
           }}
-          placeholder="Add chords: C, Am7 2, F, G (4 beats unless you say)"
+          placeholder="Add chords: C Am7 2 F G (4 beats unless you say)"
           aria-label="Chords to add"
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
