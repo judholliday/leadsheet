@@ -5,7 +5,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { LeadSheet } from '../types';
-import { emptyLeadSheet, useLeadSheetStore } from './leadSheetStore';
+import { AUTOSAVE_KEY, emptyLeadSheet, useLeadSheetStore } from './leadSheetStore';
 import { useHistoryStore } from './historyStore';
 import { sanitizeLeadSheet } from '../lib/sheet/validate';
 import { generateId } from '../lib/sheet/layout';
@@ -37,6 +37,13 @@ function show(sheet: LeadSheet) {
   useAudioStore.getState().setSource(null);
   useLeadSheetStore.getState().loadLeadSheet(sheet);
   useHistoryStore.getState().clear();
+  // The editor opens the autosaved sheet, so it must be this song's (this
+  // also matters when a shared song is saved while the editor isn't open).
+  try {
+    localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(useLeadSheetStore.getState().leadSheet));
+  } catch {
+    /* storage full or unavailable: the song itself is still saved */
+  }
 }
 
 export const useSongStore = create<SongState>()(

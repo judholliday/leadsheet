@@ -5,6 +5,7 @@ import { UndoRedo } from './components/layout/UndoRedo';
 import { TransposeMenu } from './components/layout/TransposeMenu';
 import { SongsPanel } from './components/layout/SongsPanel';
 import { MoreMenu } from './components/layout/MoreMenu';
+import { ShareButton } from './components/share/ShareButton';
 import { useSongStore } from './store/songStore';
 import { ChordInput } from './components/leadsheet';
 import { VoiceInput, TranscriptDisplay } from './components/voice';
@@ -56,6 +57,8 @@ function App() {
           </button>
 
           <UndoRedo />
+
+          <ShareButton />
 
           <div className="hidden sm:block w-px h-6 bg-gray-300 mx-1" />
 

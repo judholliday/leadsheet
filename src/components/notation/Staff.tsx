@@ -60,7 +60,7 @@ function staffTops(measures: Measure[]) {
 }
 
 /** The lead sheet as a treble staff with beat slashes and clickable chord names. */
-export function Staff({ leadSheet }: { leadSheet: LeadSheet }) {
+export function Staff({ leadSheet, readOnly = false }: { leadSheet: LeadSheet; readOnly?: boolean }) {
   const [ref, available] = useWidth<HTMLDivElement>(760);
   const [popover, setPopover] = useState<Popover | null>(null);
   const updateChord = useLeadSheetStore((s) => s.updateChord);
@@ -123,7 +123,7 @@ export function Staff({ leadSheet }: { leadSheet: LeadSheet }) {
       <PlayHead bars={bars} staffTop={staffTop} />
 
       {/* Click a bar to add a chord to it */}
-      {bars.map((bar) => (
+      {!readOnly && bars.map((bar) => (
         <button
           key={measures[bar.index].id}
           ref={(el) => {
@@ -150,7 +150,7 @@ export function Staff({ leadSheet }: { leadSheet: LeadSheet }) {
           key={measures[bar.index].id}
           bar={bar}
           staffTop={staffTop}
-          onEdit={(chord, x) =>
+          onEdit={readOnly ? null : (chord, x) =>
             open({ kind: 'edit', measureIndex: bar.index, chord, x, y: staffTop(bar.line) + 4 })
           }
         />
@@ -375,7 +375,8 @@ function ChordLabels({
 }: {
   bar: BarPlace;
   staffTop: StaffTop;
-  onEdit: (chord: ChordEntry, x: number) => void;
+  /** Null for a sheet that can't be changed. */
+  onEdit: ((chord: ChordEntry, x: number) => void) | null;
 }) {
   const labels = bar.chords.map((c) => fitLabel(c.chord, c.room + (c.isLast ? 12 : -4), [15, 13, 12, 11], CHAR_WIDTH));
   const lift = staggered(labels);
@@ -387,13 +388,13 @@ function ChordLabels({
       top: top - 26 - (lift[i] ? 16 : 0),
       fontSize: labels[i].size,
     };
-    if (chord.tie) {
+    if (chord.tie || !onEdit) {
       return (
         <span
           key={chord.id}
-          className="absolute px-1 font-semibold text-gray-400 leading-5 pointer-events-none"
+          className={`absolute px-1 leading-5 pointer-events-none ${chord.tie ? 'font-semibold text-gray-400' : 'font-bold'}`}
           style={style}
-          title={`${chord.name} continues from the bar before`}
+          title={chord.tie ? `${chord.name} continues from the bar before` : undefined}
         >
           {labels[i].text}
         </span>
