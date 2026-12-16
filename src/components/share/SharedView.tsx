@@ -3,13 +3,17 @@ import { decodeShare, type SharedSong } from '../../lib/share';
 import { Staff } from '../notation/Staff';
 import { FretboardDiagram } from '../guitar/FretboardDiagram';
 import { getSelectedPosition, getUniqueChordNames } from '../../lib/guitar';
-import { shapeName } from '../../lib/sheet/transpose';
+import { shapeName, transposeSheet } from '../../lib/sheet/transpose';
+import { useWakeLock } from '../../hooks/useWakeLock';
 import { player } from '../../lib/audio/player';
 import { useAudioStore } from '../../store/audioStore';
 import { useSongStore } from '../../store/songStore';
 import { useVoicingStore } from '../../store/voicingStore';
 import { DEFAULT_TEMPO } from '../../store/leadSheetStore';
 import { NARROW, useMediaQuery } from '../../hooks/useMediaQuery';
+
+const stepButton =
+  'h-8 w-8 rounded border border-gray-300 bg-white text-base leading-none hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500';
 
 const button =
   'px-4 py-2 text-sm font-semibold rounded focus:outline-none focus:ring-2 focus:ring-blue-500 whitespace-nowrap';
@@ -53,10 +57,30 @@ export function SharedView({ hash }: { hash: string }) {
   return <SharedSongView song={song} />;
 }
 
+const STAGE_KEY = 'leadsheet-stage';
+const CAPOS = Array.from({ length: 10 }, (_, i) => i);
+
 function SharedSongView({ song }: { song: SharedSong }) {
-  const { sheet, selected, custom } = song;
+  const { selected, custom } = song;
   const narrow = useMediaQuery(NARROW);
+  // The reader can move the song to their own key and capo; the link stays as sent.
+  const [semitones, setSemitones] = useState(0);
+  const [capo, setCapo] = useState(song.sheet.capo ?? 0);
+  const [stage, setStage] = useState(() => localStorage.getItem(STAGE_KEY) === '1');
+  const sheet = useMemo(() => {
+    const moved = semitones ? transposeSheet(song.sheet, semitones) : song.sheet;
+    return { ...moved, capo: capo || undefined };
+  }, [song.sheet, semitones, capo]);
+  const changed = semitones !== 0 || capo !== (song.sheet.capo ?? 0);
+  const toggleStage = () => {
+    setStage((on) => {
+      localStorage.setItem(STAGE_KEY, on ? '0' : '1');
+      return !on;
+    });
+  };
+  // Stage mode keeps the screen on while the song is up; otherwise just while it plays.
   const isPlaying = useAudioStore((s) => s.isPlaying);
+  useWakeLock(stage || isPlaying);
   const setPlaying = useAudioStore((s) => s.setPlaying);
   const setPosition = useAudioStore((s) => s.setPosition);
   const [saved, setSaved] = useState(false);
@@ -99,6 +123,17 @@ function SharedSongView({ song }: { song: SharedSong }) {
     if (!player.playing) setPlaying(false);
   };
 
+  const stopFirst = () => {
+    if (isPlaying) {
+      player.stop();
+      setPlaying(false);
+    }
+  };
+  const move = (by: number) => {
+    stopFirst();
+    setSemitones((s) => (((s + by + 6) % 12) + 12) % 12 - 6 || 0);
+  };
+
   const save = () => {
     useVoicingStore.getState().merge(selected, custom);
     if (useSongStore.getState().create(sheet)) setSaved(true);
@@ -109,10 +144,65 @@ function SharedSongView({ song }: { song: SharedSong }) {
       <header className="bg-white border-b border-gray-200 px-3 sm:px-6 py-3">
         <h1 className="text-xl sm:text-2xl font-bold break-words">{sheet.title || 'Untitled'}</h1>
         <p className="text-sm text-gray-600 mt-0.5">
-          Key {sheet.keySignature}
-          {sheet.capo ? ` · Capo ${sheet.capo}` : ''} · {sheet.timeSignature.beats}/{sheet.timeSignature.noteValue} ·{' '}
-          {tempo} BPM
+          {sheet.timeSignature.beats}/{sheet.timeSignature.noteValue} · {tempo} BPM
+          {changed && (
+            <>
+              {' · '}
+              <button
+                onClick={() => {
+                  stopFirst();
+                  setSemitones(0);
+                  setCapo(song.sheet.capo ?? 0);
+                }}
+                className="underline hover:text-gray-800"
+              >
+                back to key {song.sheet.keySignature}
+                {song.sheet.capo ? `, capo ${song.sheet.capo}` : ''}
+              </button>
+            </>
+          )}
         </p>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-3 text-sm">
+          <div className="flex items-center gap-1" role="group" aria-label="Key">
+            <span className="text-gray-600 mr-1">Key</span>
+            <button onClick={() => move(-1)} className={stepButton} aria-label="Key down a half step" title="Down a half step">
+              −
+            </button>
+            <span className="w-9 text-center font-semibold" aria-live="polite">
+              {sheet.keySignature}
+            </span>
+            <button onClick={() => move(1)} className={stepButton} aria-label="Key up a half step" title="Up a half step">
+              +
+            </button>
+          </div>
+          <label className="flex items-center gap-1.5 text-gray-600">
+            Capo
+            <select
+              value={capo}
+              onChange={(e) => {
+                stopFirst();
+                setCapo(Number(e.target.value));
+              }}
+              className="border border-gray-300 rounded px-1.5 py-1 text-gray-900 bg-white"
+            >
+              {CAPOS.map((c) => (
+                <option key={c} value={c}>
+                  {c === 0 ? 'None' : c}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            onClick={toggleStage}
+            aria-pressed={stage}
+            className={`h-8 px-3 rounded border focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+              stage ? 'bg-gray-800 text-white border-gray-800 hover:bg-gray-700' : 'bg-white border-gray-300 hover:bg-gray-50'
+            }`}
+            title="Bigger chords that follow the music, and the screen stays on"
+          >
+            Stage
+          </button>
+        </div>
         <div className="flex flex-wrap items-center gap-2 mt-3">
           <button
             onClick={toggle}
@@ -133,7 +223,7 @@ function SharedSongView({ song }: { song: SharedSong }) {
       </header>
 
       <main className="flex-1 p-3 sm:p-6">
-        <Staff leadSheet={shown} readOnly />
+        <Staff leadSheet={shown} readOnly scale={stage ? (narrow ? 1.25 : 1.6) : 1} />
 
         {chords.length > 0 && (
           <section className="mt-4 rounded-lg border border-gray-200 bg-white p-3 sm:p-4">

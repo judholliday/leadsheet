@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { ChordEntry, LeadSheet, Measure } from '../../types';
 import { ChordEditor } from './ChordEditor';
@@ -59,8 +59,19 @@ function staffTops(measures: Measure[]) {
   return { staffTop, endingRoom, formRoom };
 }
 
-/** The lead sheet as a treble staff with beat slashes and clickable chord names. */
-export function Staff({ leadSheet, readOnly = false }: { leadSheet: LeadSheet; readOnly?: boolean }) {
+/**
+ * The lead sheet as a treble staff with beat slashes and clickable chord names.
+ * `scale` draws it bigger (fewer bars to a line), for reading from a music stand.
+ */
+export function Staff({
+  leadSheet,
+  readOnly = false,
+  scale = 1,
+}: {
+  leadSheet: LeadSheet;
+  readOnly?: boolean;
+  scale?: number;
+}) {
   const [ref, available] = useWidth<HTMLDivElement>(760);
   const [popover, setPopover] = useState<Popover | null>(null);
   const updateChord = useLeadSheetStore((s) => s.updateChord);
@@ -70,7 +81,7 @@ export function Staff({ leadSheet, readOnly = false }: { leadSheet: LeadSheet; r
   const removeMeasure = useLeadSheetStore((s) => s.removeMeasure);
 
   const { measures, keySignature, timeSignature } = leadSheet;
-  const width = Math.min(available, 900) - 2;
+  const width = Math.floor(Math.min(available, 900) / scale) - 2;
   const bars = useMemo(() => {
     const barsPerLine = barsPerLineFor(width, timeSignature.beats, keySignature, SPACE);
     return layoutStaff(measures, timeSignature.beats, keySignature, { width, space: SPACE, barsPerLine });
@@ -117,7 +128,11 @@ export function Staff({ leadSheet, readOnly = false }: { leadSheet: LeadSheet; r
   };
 
   return (
-    <div ref={ref} className="relative w-full">
+    <div ref={ref} className="w-full" style={scale === 1 ? undefined : { height: height * scale }}>
+      <div
+        className="relative"
+        style={scale === 1 ? undefined : { width, transform: `scale(${scale})`, transformOrigin: '0 0' }}
+      >
       <StaffDrawing bars={bars} leadSheet={leadSheet} width={width} height={height} staffTop={staffTop} />
       <FormLabels bars={bars} measures={measures} staffTop={staffTop} endingRoom={endingRoom} />
       <PlayHead bars={bars} staffTop={staffTop} />
@@ -218,6 +233,7 @@ export function Staff({ leadSheet, readOnly = false }: { leadSheet: LeadSheet; r
         </AddChordDialog>
       )}
     </div>
+      </div>
   );
 }
 
@@ -418,12 +434,24 @@ function ChordLabels({
 function PlayHead({ bars, staffTop }: { bars: BarPlace[]; staffTop: StaffTop }) {
   const position = useAudioStore((s) => s.position);
   const bar = position ? bars[position.measureIndex] : undefined;
+  const barRef = useRef<HTMLDivElement>(null);
+  // Keep the bar being played on screen: scroll when it nears the edge.
+  const line = bar?.line;
+  useEffect(() => {
+    const el = barRef.current;
+    if (line === undefined || !el) return;
+    const { top, bottom } = el.getBoundingClientRect();
+    if (top < 60 || bottom > window.innerHeight - 40) {
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+  }, [line]);
   if (!position || !bar) return null;
   const top = staffTop(bar.line);
   const beatX = bar.contentX + Math.floor(position.beatInMeasure) * bar.beatWidth;
   return (
     <>
       <div
+        ref={barRef}
         className="absolute rounded bg-yellow-200/60 mix-blend-multiply pointer-events-none"
         style={{ left: bar.contentX - 6, top: top - 30, width: bar.x + bar.width - bar.contentX + 4, height: STAFF_HEIGHT + 40 }}
       />

@@ -7,6 +7,7 @@ import { useVoicingStore } from '../../store/voicingStore';
 import { hasRepeats } from '../../lib/sheet/form';
 import { NARROW, useMediaQuery } from '../../hooks/useMediaQuery';
 import { useDismiss } from '../../hooks/useDismiss';
+import { useWakeLock } from '../../hooks/useWakeLock';
 
 /** Click, count-in and loop: inline on a big screen, behind an Options button on a phone. */
 function PlaybackOptions({ children }: { children: React.ReactNode }) {
@@ -94,6 +95,7 @@ export function PlaybackControls() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => () => player.stop(), []);
+  useWakeLock(isPlaying);
 
   const toggle = async () => {
     if (isPlaying) {
