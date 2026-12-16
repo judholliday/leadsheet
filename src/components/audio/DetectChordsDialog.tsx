@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import type { LeadSheet } from '../../types';
 import { useLeadSheetStore } from '../../store/leadSheetStore';
 import { useAudioStore } from '../../store/audioStore';
@@ -51,7 +52,12 @@ function describeConfidence(c: number): string {
 }
 
 export function DetectChordsDialog({ onClose }: Props) {
-  const { selected: voicingState, custom: customVoicings } = useVoicingStore();
+  const { selected: voicingState, custom: customVoicings } = useVoicingStore(
+    useShallow((s) => ({
+      selected: s.selected,
+      custom: s.custom,
+    }))
+  );
   const [step, setStep] = useState<Step>({ kind: 'choose' });
   const [source, setSource] = useState<Source | null>(null);
   const [result, setResult] = useState<AnalysisResult | null>(null);
@@ -70,7 +76,12 @@ export function DetectChordsDialog({ onClose }: Props) {
   }, [previewing]);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  const { leadSheet, loadLeadSheet } = useLeadSheetStore();
+  const { leadSheet, loadLeadSheet } = useLeadSheetStore(
+    useShallow((s) => ({
+      leadSheet: s.leadSheet,
+      loadLeadSheet: s.loadLeadSheet,
+    }))
+  );
   const setSourceRecording = useAudioStore((s) => s.setSource);
 
   // Stop the preview, the mic and any analysis if the dialog closes mid-way.

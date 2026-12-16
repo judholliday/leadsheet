@@ -1,7 +1,8 @@
 import { useLeadSheetStore } from '../../store/leadSheetStore';
+import { useShallow } from 'zustand/react/shallow';
 
 export function TranscriptDisplay() {
-  const { transcript } = useLeadSheetStore();
+  const { transcript } = useLeadSheetStore(useShallow((s) => ({ transcript: s.transcript })));
 
   if (!transcript) return null;
 

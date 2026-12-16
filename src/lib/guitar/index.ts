@@ -176,12 +176,48 @@ export function rankVoicings(positions: ChordPosition[]): ChordPosition[] {
   });
 }
 
-export function getRecommendedVoicing(chordName: string): ChordPosition | null {
-  const positions = getChordPositions(chordName);
-  if (positions.length === 0) return null;
+/** Which voicing is shown for each chord name. */
+export type VoicingSelection = Record<string, number>;
+/** User-defined voicings for each chord name. */
+export type CustomVoicings = Record<string, ChordPosition[]>;
 
-  const ranked = rankVoicings(positions);
-  return ranked[0];
+export interface Voicing {
+  position: ChordPosition;
+  /** Index in the chord's custom list, or null for built-in voicings. */
+  customIndex: number | null;
+}
+
+/** The library's voicings for each chord, sorted by playability, kept since sorting runs often. */
+const builtInCache = new Map<string, ChordPosition[]>();
+
+function builtInVoicings(chordName: string): ChordPosition[] {
+  let ranked = builtInCache.get(chordName);
+  if (!ranked) {
+    ranked = rankVoicings(getChordPositions(chordName));
+    builtInCache.set(chordName, ranked);
+  }
+  return ranked;
+}
+
+/**
+ * All voicings for a chord: the user's custom ones first, then the built-in
+ * library sorted by playability. Selection indexes point into this list, so
+ * the diagrams, playback and the PDF all use this one list.
+ */
+export function getVoicings(chordName: string, custom: CustomVoicings): Voicing[] {
+  const customList = (custom[chordName] ?? []).map((position, i) => ({ position, customIndex: i }));
+  const builtIn = builtInVoicings(chordName).map((position) => ({ position, customIndex: null }));
+  return [...customList, ...builtIn];
+}
+
+/** The voicing selected for a chord, falling back to the first. */
+export function getSelectedPosition(
+  chordName: string,
+  selected: VoicingSelection,
+  custom: CustomVoicings
+): ChordPosition | null {
+  const voicings = getVoicings(chordName, custom);
+  return (voicings[selected[chordName] ?? 0] ?? voicings[0])?.position ?? null;
 }
 
 // Get unique chords from measures

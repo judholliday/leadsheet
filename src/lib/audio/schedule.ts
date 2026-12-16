@@ -3,7 +3,7 @@
  * playback and by offline rendering of demo audio.
  */
 import type { LeadSheet } from '../../types';
-import { getChordPositions, rankVoicings, type ChordPosition } from '../guitar';
+import { getSelectedPosition, type ChordPosition } from '../guitar';
 import { playOrder } from '../sheet/form';
 
 export interface NoteEvent {
@@ -51,8 +51,7 @@ export interface ScheduleOptions {
 
 /** MIDI notes (low to high) for the chosen guitar voicing of a chord. */
 export function chordMidi(name: string, voicingIndex = 0, custom: ChordPosition[] = []): number[] {
-  const positions = [...custom, ...rankVoicings(getChordPositions(name))];
-  const pos = positions[voicingIndex] ?? positions[0];
+  const pos = getSelectedPosition(name, { [name]: voicingIndex }, { [name]: custom });
   if (!pos) return [];
   return [...pos.midi].sort((a, b) => a - b);
 }

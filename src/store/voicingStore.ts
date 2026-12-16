@@ -1,17 +1,16 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { getChordPositions, rankVoicings, type ChordPosition } from '../lib/guitar';
+import {
+  getSelectedPosition,
+  getVoicings,
+  type ChordPosition,
+  type CustomVoicings,
+  type Voicing,
+  type VoicingSelection,
+} from '../lib/guitar';
 
-/** Which voicing is shown for each chord name. */
-export type VoicingSelection = Record<string, number>;
-/** User-defined voicings for each chord name. */
-export type CustomVoicings = Record<string, ChordPosition[]>;
-
-export interface Voicing {
-  position: ChordPosition;
-  /** Index in the chord's custom list, or null for built-in voicings. */
-  customIndex: number | null;
-}
+export { getSelectedPosition, getVoicings };
+export type { CustomVoicings, Voicing, VoicingSelection };
 
 export interface TabEditorTarget {
   chordName: string;
@@ -48,19 +47,6 @@ function readLegacySelection(): VoicingSelection {
   } catch {
     return {};
   }
-}
-
-/**
- * All voicings for a chord: the user's custom ones first, then the built-in
- * library sorted by playability. Selection indexes point into this list.
- */
-export function getVoicings(chordName: string, custom: CustomVoicings): Voicing[] {
-  const customList = (custom[chordName] ?? []).map((position, i) => ({ position, customIndex: i }));
-  const builtIn = rankVoicings(getChordPositions(chordName)).map((position) => ({
-    position,
-    customIndex: null,
-  }));
-  return [...customList, ...builtIn];
 }
 
 const isIntArray = (v: unknown): v is number[] =>
@@ -133,16 +119,6 @@ export function mergeVoicings(
     selected[name] = Math.max(at, 0);
   }
   return { selected, custom };
-}
-
-/** The voicing currently selected for a chord, falling back to the first. */
-export function getSelectedPosition(
-  chordName: string,
-  selected: VoicingSelection,
-  custom: CustomVoicings
-): ChordPosition | null {
-  const voicings = getVoicings(chordName, custom);
-  return (voicings[selected[chordName] ?? 0] ?? voicings[0])?.position ?? null;
 }
 
 export const useVoicingStore = create<VoicingState>()(

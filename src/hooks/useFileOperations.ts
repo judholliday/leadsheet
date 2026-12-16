@@ -1,4 +1,5 @@
 import { useCallback, useRef } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useLeadSheetStore } from '../store/leadSheetStore';
 import { useAudioStore } from '../store/audioStore';
 import { player } from '../lib/audio/player';
@@ -14,7 +15,12 @@ interface LeadSheetFile {
 }
 
 export function useFileOperations() {
-  const { leadSheet, loadLeadSheet } = useLeadSheetStore();
+  const { leadSheet, loadLeadSheet } = useLeadSheetStore(
+    useShallow((s) => ({
+      leadSheet: s.leadSheet,
+      loadLeadSheet: s.loadLeadSheet,
+    }))
+  );
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const saveFile = useCallback(() => {

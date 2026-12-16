@@ -1,4 +1,5 @@
 import { useLeadSheetStore } from '../../store/leadSheetStore';
+import { useShallow } from 'zustand/react/shallow';
 
 const KEYS = ['C', 'G', 'D', 'A', 'E', 'B', 'F#', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F'];
 const TIME_SIGNATURES = [
@@ -9,7 +10,14 @@ const TIME_SIGNATURES = [
 ];
 
 export function Header() {
-  const { leadSheet, setTitle, setKeySignature, setTimeSignature } = useLeadSheetStore();
+  const { leadSheet, setTitle, setKeySignature, setTimeSignature } = useLeadSheetStore(
+    useShallow((s) => ({
+      leadSheet: s.leadSheet,
+      setTitle: s.setTitle,
+      setKeySignature: s.setKeySignature,
+      setTimeSignature: s.setTimeSignature,
+    }))
+  );
 
   return (
     <header className="bg-white border-b border-gray-200 px-3 sm:px-6 py-2 sm:py-4">

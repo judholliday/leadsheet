@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useLeadSheetStore, DEFAULT_TEMPO } from '../../store/leadSheetStore';
 import { useAudioStore } from '../../store/audioStore';
 import { player } from '../../lib/audio/player';
@@ -6,10 +7,30 @@ import { useVoicingStore } from '../../store/voicingStore';
 import { hasRepeats } from '../../lib/sheet/form';
 
 export function PlaybackControls() {
-  const { selected: voicingState, custom: customVoicings } = useVoicingStore();
-  const { leadSheet, setTempo } = useLeadSheetStore();
-  const { source, isPlaying, metronome, withRecording, setPlaying, setPosition, setMetronome, setWithRecording } =
-    useAudioStore();
+  const { selected: voicingState, custom: customVoicings } = useVoicingStore(
+    useShallow((s) => ({
+      selected: s.selected,
+      custom: s.custom,
+    }))
+  );
+  const { leadSheet, setTempo } = useLeadSheetStore(
+    useShallow((s) => ({
+      leadSheet: s.leadSheet,
+      setTempo: s.setTempo,
+    }))
+  );
+  const { source, isPlaying, metronome, withRecording, setPlaying, setPosition, setMetronome, setWithRecording } = useAudioStore(
+    useShallow((s) => ({
+      source: s.source,
+      isPlaying: s.isPlaying,
+      metronome: s.metronome,
+      withRecording: s.withRecording,
+      setPlaying: s.setPlaying,
+      setPosition: s.setPosition,
+      setMetronome: s.setMetronome,
+      setWithRecording: s.setWithRecording,
+    }))
+  );
 
   const tempo = leadSheet.tempo ?? DEFAULT_TEMPO;
   const hasChords = leadSheet.measures.some((m) => m.chords.length > 0);

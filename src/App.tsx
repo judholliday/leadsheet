@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, lazy, Suspense } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { Header } from './components/layout';
 import { UndoRedo } from './components/layout/UndoRedo';
 import { ChordInput } from './components/leadsheet';
@@ -23,7 +24,13 @@ function App() {
   const setSourceRecording = useAudioStore((s) => s.setSource);
 
   // The store reads the autosave when it is created (see leadSheetStore)
-  const { leadSheet, addMeasure, resetLeadSheet } = useLeadSheetStore();
+  const { leadSheet, addMeasure, resetLeadSheet } = useLeadSheetStore(
+    useShallow((s) => ({
+      leadSheet: s.leadSheet,
+      addMeasure: s.addMeasure,
+      resetLeadSheet: s.resetLeadSheet,
+    }))
+  );
 
   // Auto-save to localStorage on changes
   useEffect(() => {

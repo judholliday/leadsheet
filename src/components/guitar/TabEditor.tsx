@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { FretboardDiagram } from './FretboardDiagram';
 import { getVoicings, useVoicingStore, type TabEditorTarget } from '../../store/voicingStore';
 import {
@@ -30,7 +31,15 @@ export function TabEditor() {
 function TabEditorDialog({ target }: { target: TabEditorTarget }) {
   const { chordName, initial, customIndex } = target;
   const custom = useVoicingStore((s) => s.custom);
-  const { addCustom, updateCustom, removeCustom, select, closeEditor } = useVoicingStore();
+  const { addCustom, updateCustom, removeCustom, select, closeEditor } = useVoicingStore(
+    useShallow((s) => ({
+      addCustom: s.addCustom,
+      updateCustom: s.updateCustom,
+      removeCustom: s.removeCustom,
+      select: s.select,
+      closeEditor: s.closeEditor,
+    }))
+  );
 
   const initialFrets: AbsoluteFrets = initial
     ? positionToAbsoluteFrets(initial)
