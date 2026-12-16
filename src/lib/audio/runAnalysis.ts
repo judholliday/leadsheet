@@ -1,13 +1,29 @@
 import type { AnalysisResult } from './analysis';
 
-/** Run the analyser in a Web Worker so the page stays responsive. */
+/**
+ * Run the analyser in a Web Worker so the page stays responsive.
+ * Aborting the signal stops the worker and rejects with an AbortError.
+ */
 export function runAnalysis(
   samples: Float32Array,
   sampleRate: number,
-  onProgress: (fraction: number, stage: string) => void
+  onProgress: (fraction: number, stage: string) => void,
+  signal?: AbortSignal
 ): Promise<AnalysisResult> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('Analysis cancelled', 'AbortError'));
+      return;
+    }
     const worker = new Worker(new URL('./analysis.worker.ts', import.meta.url), { type: 'module' });
+    signal?.addEventListener(
+      'abort',
+      () => {
+        worker.terminate();
+        reject(new DOMException('Analysis cancelled', 'AbortError'));
+      },
+      { once: true }
+    );
     worker.onmessage = (e) => {
       const msg = e.data;
       if (msg.type === 'progress') onProgress(msg.fraction, msg.stage);

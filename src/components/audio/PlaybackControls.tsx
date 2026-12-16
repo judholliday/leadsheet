@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useLeadSheetStore, DEFAULT_TEMPO } from '../../store/leadSheetStore';
 import { useAudioStore } from '../../store/audioStore';
 import { player } from '../../lib/audio/player';
@@ -16,25 +16,37 @@ export function PlaybackControls() {
   const recordingUsable = !!source && source.beatsPerBar === leadSheet.timeSignature.beats;
   const useRecording = recordingUsable && withRecording;
 
+  const [error, setError] = useState<string | null>(null);
+
   useEffect(() => () => player.stop(), []);
 
   const toggle = async () => {
     if (isPlaying) {
       player.stop();
+      setPlaying(false);
       return;
     }
+    setError(null);
     setPlaying(true);
-    await player.play(leadSheet, {
-      tempo,
-      voicingState,
-      customVoicings,
-      metronome,
-      original: useRecording ? { buffer: source!.buffer, beatTimes: source!.beatTimes } : undefined,
-      onPosition: (pos) => {
-        setPosition(pos);
-        if (!pos) setPlaying(false);
-      },
-    });
+    try {
+      await player.play(leadSheet, {
+        tempo,
+        voicingState,
+        customVoicings,
+        metronome,
+        original: useRecording ? { buffer: source!.buffer, beatTimes: source!.beatTimes } : undefined,
+        onPosition: (pos) => {
+          setPosition(pos);
+          if (!pos) setPlaying(false);
+        },
+      });
+    } catch (err) {
+      console.error('Playback failed:', err);
+      player.stop();
+      setError(err instanceof Error ? err.message : String(err));
+    }
+    // Stopped while starting, or failed: don't leave the button on "Stop".
+    if (!player.playing) setPlaying(false);
   };
 
   return (
@@ -81,6 +93,11 @@ export function PlaybackControls() {
           />
           With recording
         </label>
+      )}
+      {error && (
+        <span role="alert" className="text-red-600" title={error}>
+          Couldn't play: {error}
+        </span>
       )}
     </div>
   );

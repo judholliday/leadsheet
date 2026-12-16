@@ -81,7 +81,8 @@ export function buildSchedule(sheet: LeadSheet, options: ScheduleOptions): Sched
       const midi = chordMidi(chord.name, voicing, options.customVoicings?.[chord.name]);
       for (let b = 0; b < chord.beats && beatInMeasure < perBar; b++) {
         const time = beatTime(k + beatInMeasure) - t0;
-        const isChange = b === 0;
+        // A tie piece continues the chord from the previous bar: no new strum accent or bass note.
+        const isChange = b === 0 && !chord.tie;
         const isDownbeat = beatInMeasure === 0;
         if (midi.length && (options.pattern !== 'chord' || isChange)) {
           // Downstrum: low to high, ~12ms apart; accents on changes and downbeats.

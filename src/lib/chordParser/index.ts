@@ -1,4 +1,4 @@
-import { Chord } from 'tonal';
+import { Chord, Key } from 'tonal';
 
 interface ParsedChord {
   name: string;
@@ -74,59 +74,118 @@ const QUALITY_MAP: Record<string, string> = {
   'maj9': 'maj9',
   'minor 9': 'm9',
   'm9': 'm9',
+  'seven': '7',
+  'major seven': 'maj7',
+  'minor seven': 'm7',
+  'nine': '9',
+  'six': '6',
 };
 
-const BEAT_PATTERNS = [
-  /for\s+(\d+)\s*beats?/i,      // "for 2 beats" or "for 2"
-  /(\d+)\s*beats?$/i,            // "2 beats" at end
-  /\s+(\d+)$/,                   // just a number at the end "C 2" or "Gb 4"
-];
+/** Longest a single chord may be, in beats. */
+export const MAX_CHORD_BEATS = 32;
 
-export function parseChordInput(input: string): ParsedChord | null {
-  const normalizedInput = input.toLowerCase().trim();
+export type ChordParseResult = { chord: ParsedChord } | { error: string };
 
-  // Extract beats
-  let beats = 4; // default
-  for (const pattern of BEAT_PATTERNS) {
-    const match = normalizedInput.match(pattern);
-    if (match) {
-      beats = parseInt(match[1], 10);
+// Spellings people type for a chord quality, mapped to the usual symbol.
+const SUFFIX_ALIASES: Record<string, string> = {
+  M: '', maj: '', major: '',
+  min: 'm', '-': 'm', minor: 'm',
+  M7: 'maj7', Maj7: 'maj7', MAJ7: 'maj7', 'Δ': 'maj7', 'Δ7': 'maj7',
+  M9: 'maj9', Maj9: 'maj9',
+  min7: 'm7', '-7': 'm7',
+};
+
+// Explicit beat counts: "for 2", "for 2 beats", "2 beats".
+const EXPLICIT_BEATS = [/\s+for\s+(\d+)(?:\s*beats?)?$/i, /\s+(\d+)\s*beats?$/i];
+// A bare number after the chord: "C 4". Only used if the number can't be part of the chord.
+const TRAILING_NUMBER = /\s+(\d+)$/;
+
+/**
+ * Read one chord entry such as "Cmaj7 for 2", "C 4", "Gb", "a minor 7" or "C/E 2".
+ * Numbers that can belong to the chord do: "g 7" is G7, "a minor 7" is Am7.
+ * Use "for N" to give those chords a length: "G 7 for 2".
+ */
+export function parseChordEntry(input: string): ChordParseResult {
+  let text = input.trim().replace(/♯/g, '#').replace(/♭/g, 'b').replace(/\s+/g, ' ');
+  if (!text) return { error: 'Type a chord, for example C, Am7 or F#m for 2.' };
+
+  let beats: number | null = null;
+  for (const pattern of EXPLICIT_BEATS) {
+    const m = text.match(pattern);
+    if (m) {
+      beats = parseInt(m[1], 10);
+      text = text.slice(0, m.index).trim();
       break;
     }
   }
 
-  // Remove beat information from input
-  let chordPart = normalizedInput
-    .replace(/for\s+\d+\s*beats?/gi, '')
-    .replace(/\d+\s*beats?$/gi, '')
-    .replace(/\s+\d+$/g, '')  // Remove trailing number
-    .trim();
-
-  // Try direct chord symbol first (like "Cmaj7", "Am", etc.)
-  const directChord = tryParseDirectChord(chordPart);
-  if (directChord) {
-    return { name: directChord, beats };
+  let name = readChord(text);
+  if (!name && beats === null) {
+    const m = text.match(TRAILING_NUMBER);
+    if (m) {
+      const rest = text.slice(0, m.index).trim();
+      const chord = readChord(rest);
+      if (chord) {
+        name = chord;
+        beats = parseInt(m[1], 10);
+      }
+    }
   }
 
-  // Try parsing spoken format
-  const spokenChord = parseSpokenChord(chordPart);
-  if (spokenChord) {
-    return { name: spokenChord, beats };
+  if (!name) {
+    return { error: `Couldn't read "${text || input.trim()}" as a chord. Try C, Am7, F#m, Bb/D or "G 7 for 2".` };
   }
-
-  return null;
+  if (beats === null) beats = 4;
+  if (beats < 1 || beats > MAX_CHORD_BEATS) {
+    return { error: `A chord can last 1 to ${MAX_CHORD_BEATS} beats (got ${beats}).` };
+  }
+  return { chord: { name, beats } };
 }
 
+/** Like parseChordEntry, but returns null instead of an explanation. */
+export function parseChordInput(input: string): ParsedChord | null {
+  const result = parseChordEntry(input);
+  return 'chord' in result ? result.chord : null;
+}
+
+/**
+ * Read a comma-separated list such as "C 4, Am 4, F 2, G 2".
+ * Returns every chord, or the first error (naming the entry) if any entry fails.
+ */
+export function parseChordList(input: string): { chords: ParsedChord[] } | { error: string } {
+  const parts = input.split(/[,;|]/).map((p) => p.trim()).filter(Boolean);
+  if (parts.length === 0) return { error: 'Type a chord, for example C, Am7 or F#m for 2.' };
+  const chords: ParsedChord[] = [];
+  for (const part of parts) {
+    const result = parseChordEntry(part);
+    if ('error' in result) {
+      // Say which entry failed, unless the message already quotes it.
+      const named = parts.length === 1 || result.error.includes(part);
+      return { error: named ? result.error : `${part}: ${result.error}` };
+    }
+    chords.push(result.chord);
+  }
+  return { chords };
+}
+
+/** A chord symbol ("Cmaj7", "am", "C/e") or a spoken chord ("a minor seven"). */
+function readChord(text: string): string | null {
+  if (!text) return null;
+  return (!/\s/.test(text) && tryParseDirectChord(text)) || parseSpokenChord(text.toLowerCase());
+}
+
+const DIRECT_RE = /^([a-gA-G])([#b]?)(.*?)(?:\/([a-gA-G])([#b]?))?$/;
+
 function tryParseDirectChord(input: string): string | null {
-  // Capitalize the first letter
-  const chord = input.charAt(0).toUpperCase() + input.slice(1);
+  const m = DIRECT_RE.exec(input);
+  if (!m) return null;
+  const [, root, accidental, rawSuffix, bass, bassAccidental] = m;
+  const suffix = SUFFIX_ALIASES[rawSuffix] ?? rawSuffix;
+  const chord =
+    root.toUpperCase() + accidental + suffix + (bass ? `/${bass.toUpperCase()}${bassAccidental}` : '');
 
   // Use tonal to validate
-  const chordData = Chord.get(chord);
-  if (chordData.empty) {
-    return null;
-  }
-
+  if (Chord.get(chord).empty) return null;
   return chord;
 }
 
@@ -154,51 +213,60 @@ function parseSpokenChord(input: string): string | null {
   let quality = '';
   const sortedQualities = Object.keys(QUALITY_MAP).sort((a, b) => b.length - a.length);
 
-  for (const key of sortedQualities) {
-    if (remaining === key || remaining.startsWith(key + ' ')) {
-      quality = QUALITY_MAP[key];
-      break;
-    }
+  if (remaining) {
+    const key = sortedQualities.find((k) => remaining === k);
+    if (key === undefined) return null;
+    quality = QUALITY_MAP[key];
   }
 
   const chord = note + quality;
-
-  // Validate with tonal
-  const chordData = Chord.get(chord);
-  if (chordData.empty) {
-    // Try without quality
-    const simpleChord = Chord.get(note);
-    if (!simpleChord.empty) {
-      return note;
-    }
-    return null;
-  }
-
-  return chord;
+  return Chord.get(chord).empty ? null : chord;
 }
+
+/** Key signatures the app can show (the Key menu). */
+export const KEY_SIGNATURES = ['C', 'G', 'D', 'A', 'E', 'B', 'F#', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F'];
+
+// Sharp spellings that aren't usable major key signatures, mapped to their flat twins.
+const ENHARMONIC_KEY: Record<string, string> = { 'C#': 'Db', 'D#': 'Eb', 'G#': 'Ab', 'A#': 'Bb', Cb: 'B', Fb: 'E', 'E#': 'F', 'B#': 'C' };
+
+/**
+ * The key signature to show for a spoken or typed key. Minor keys use their
+ * relative major's signature (E minor -> G). Returns null if there is none.
+ */
+export function toKeySignature(tonic: string, minor = false): string | null {
+  let key = tonic.charAt(0).toUpperCase() + tonic.slice(1);
+  if (minor) {
+    const major = Key.minorKey(key).relativeMajor;
+    if (!major) return null;
+    key = major;
+  }
+  key = ENHARMONIC_KEY[key] ?? key;
+  return KEY_SIGNATURES.includes(key) ? key : null;
+}
+
+const VOICE_TIME_SIGNATURES = ['2/4', '3/4', '4/4', '6/8'];
 
 // Parse voice commands for key and time signature
 export function parseVoiceCommand(input: string): { type: string; value: unknown } | null {
   const normalized = input.toLowerCase().trim();
 
-  // Key signature: "key of G major", "key G", etc.
-  const keyMatch = normalized.match(/key\s+(?:of\s+)?([a-g])(?:\s*(sharp|flat|#|b))?\s*(major|minor)?/i);
+  // Key signature: "key of G major", "key of E minor", "key of B flat"
+  const keyMatch = normalized.match(/\bkey\s+(?:of\s+)?([a-g])(?:\s*(sharp|flat|#|b)\b)?(?:\s*(major|minor))?/i);
   if (keyMatch) {
-    let key = keyMatch[1].toUpperCase();
-    if (keyMatch[2]) {
-      const accidental = keyMatch[2].toLowerCase();
-      if (accidental === 'sharp' || accidental === '#') {
-        key += '#';
-      } else if (accidental === 'flat' || accidental === 'b') {
-        key += 'b';
-      }
-    }
-    return { type: 'key', value: key };
+    let tonic = keyMatch[1].toUpperCase();
+    const accidental = keyMatch[2]?.toLowerCase();
+    if (accidental === 'sharp' || accidental === '#') tonic += '#';
+    else if (accidental === 'flat' || accidental === 'b') tonic += 'b';
+    const key = toKeySignature(tonic, keyMatch[3]?.toLowerCase() === 'minor');
+    return key ? { type: 'key', value: key } : null;
   }
 
-  // Time signature: "time signature 3/4", "3 4 time", etc.
-  const timeMatch = normalized.match(/(?:time\s+(?:signature\s+)?)?(\d+)\s*[\/\s]\s*(\d+)(?:\s+time)?/);
-  if (timeMatch) {
+  // Time signature: "time signature 3/4", "3 4 time", "6/8"
+  const timeMatch =
+    normalized.match(/\btime\s+(?:signature\s+)?(\d+)\s*(?:\/|over|\s)\s*(\d+)/) ??
+    normalized.match(/^(\d+)\s*(?:\/|over|\s)\s*(\d+)\s+time$/) ??
+    normalized.match(/^(\d+)\s*\/\s*(\d+)$/);
+  if (timeMatch && VOICE_TIME_SIGNATURES.includes(`${timeMatch[1]}/${timeMatch[2]}`)) {
     return {
       type: 'time',
       value: {

@@ -5,6 +5,7 @@ import { ChordEditor } from './ChordEditor';
 import { AddChordDialog } from './AddChordDialog';
 import { useLeadSheetStore } from '../../store/leadSheetStore';
 import { useAudioStore } from '../../store/audioStore';
+import { fullChordBeats } from '../../lib/sheet/layout';
 import {
   LAYOUT,
   mapKeySignatureToVexFlow,
@@ -41,7 +42,9 @@ export function StaffRenderer({ leadSheet, topMargin = LAYOUT.CHORD_LEGEND_TOP_M
   const rendererRef = useRef<Renderer | null>(null);
   const [editingChord, setEditingChord] = useState<EditingChord | null>(null);
   const [addingChord, setAddingChord] = useState<AddingChord | null>(null);
-  const { updateChord, removeChord, addChord, setCurrentMeasureIndex } = useLeadSheetStore();
+  const updateChord = useLeadSheetStore((s) => s.updateChord);
+  const removeChord = useLeadSheetStore((s) => s.removeChord);
+  const insertChord = useLeadSheetStore((s) => s.insertChord);
   const playingMeasure = useAudioStore((s) => s.position?.measureIndex ?? null);
 
   useEffect(() => {
@@ -141,8 +144,7 @@ export function StaffRenderer({ leadSheet, topMargin = LAYOUT.CHORD_LEGEND_TOP_M
   };
 
   const handleAddChord = (measureIndex: number, chord: Omit<ChordEntry, 'id'>) => {
-    setCurrentMeasureIndex(measureIndex);
-    addChord(chord);
+    insertChord(measureIndex, chord);
   };
 
   return (
@@ -209,6 +211,22 @@ export function StaffRenderer({ leadSheet, topMargin = LAYOUT.CHORD_LEGEND_TOP_M
             const chordX = x + chordOffset;
             const chordY = y + LAYOUT.CHORD_SYMBOL_Y_OFFSET;
 
+            // The rest of a chord from the previous bar: shown in brackets, edited via the chord itself.
+            if (chord.tie) {
+              // A 1-beat piece with another chord right after has no room for the name.
+              const short = chord.beats === 1 && chordIndex < measure.chords.length - 1;
+              return (
+                <span
+                  key={chord.id}
+                  className="absolute font-semibold text-xs text-gray-400 px-1"
+                  style={{ left: `${chordX}px`, top: `${chordY - 12}px` }}
+                  title={`${chord.name} continues from the previous bar`}
+                >
+                  {short ? '–' : `(${chord.name})`}
+                </span>
+              );
+            }
+
             return (
               <button
                 key={chord.id}
@@ -239,6 +257,7 @@ export function StaffRenderer({ leadSheet, topMargin = LAYOUT.CHORD_LEGEND_TOP_M
           onDelete={removeChord}
           onClose={() => setEditingChord(null)}
           position={editingChord.position}
+          fullBeats={fullChordBeats(leadSheet.measures, editingChord.measureIndex, editingChord.chord.id)}
         />
       )}
 
@@ -249,6 +268,11 @@ export function StaffRenderer({ leadSheet, topMargin = LAYOUT.CHORD_LEGEND_TOP_M
           onAdd={handleAddChord}
           onClose={() => setAddingChord(null)}
           position={addingChord.position}
+          freeBeats={Math.max(
+            0,
+            leadSheet.timeSignature.beats -
+              (leadSheet.measures[addingChord.measureIndex]?.chords ?? []).reduce((sum, c) => sum + c.beats, 0)
+          )}
         />
       )}
     </div>

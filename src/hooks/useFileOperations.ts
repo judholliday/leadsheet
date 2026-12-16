@@ -1,6 +1,7 @@
 import { useCallback, useRef } from 'react';
 import { useLeadSheetStore } from '../store/leadSheetStore';
 import { useAudioStore } from '../store/audioStore';
+import { player } from '../lib/audio/player';
 import { useVoicingStore, type CustomVoicings, type VoicingSelection } from '../store/voicingStore';
 import type { LeadSheet } from '../types';
 
@@ -52,14 +53,13 @@ export function useFileOperations() {
 
         try {
           const text = await file.text();
-          const data = JSON.parse(text) as LeadSheetFile;
+          const data = JSON.parse(text) as Partial<LeadSheetFile>;
 
-          // Validate structure
-          if (!data.leadSheet || !data.leadSheet.measures) {
+          // Stop playback first: it belongs to the sheet being replaced.
+          player.stop();
+          if (!loadLeadSheet(data.leadSheet)) {
             throw new Error('Invalid file format');
           }
-
-          loadLeadSheet(data.leadSheet);
           // A loaded sheet has no recording behind it.
           useAudioStore.getState().setSource(null);
           useVoicingStore.getState().load(data.voicingState ?? {}, data.customVoicings ?? {});

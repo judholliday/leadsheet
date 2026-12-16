@@ -1,13 +1,15 @@
 import { create } from 'zustand';
-import type { LeadSheet, Measure, ChordEntry, TimeSignature } from '../types';
-
-function generateId(): string {
-  return Math.random().toString(36).substring(2, 9);
-}
-
-function createEmptyMeasure(): Measure {
-  return { id: generateId(), chords: [] };
-}
+import type { LeadSheet, ChordEntry, TimeSignature } from '../types';
+import {
+  appendChords,
+  createEmptyMeasure,
+  insertChordInBar,
+  relayout,
+  removeChordFromSheet,
+  updateChordInSheet,
+} from '../lib/sheet/layout';
+import { sanitizeLeadSheet } from '../lib/sheet/validate';
+import { KEY_SIGNATURES } from '../lib/chordParser';
 
 interface LeadSheetState {
   leadSheet: LeadSheet;
@@ -20,7 +22,11 @@ interface LeadSheetState {
   setKeySignature: (key: string) => void;
   setTimeSignature: (timeSignature: TimeSignature) => void;
   setTempo: (tempo: number) => void;
-  addChord: (chord: Omit<ChordEntry, 'id'>) => void;
+  /** Add chords after the last chord of the sheet. */
+  addChords: (chords: Omit<ChordEntry, 'id'>[]) => void;
+  /** Add a chord after the chords in one bar, moving later chords along if needed. */
+  insertChord: (measureIndex: number, chord: Omit<ChordEntry, 'id'>) => void;
+  /** Change a chord; `beats` is its full length, including any tie pieces. */
   updateChord: (measureIndex: number, chordId: string, updates: Partial<ChordEntry>) => void;
   removeChord: (measureIndex: number, chordId: string) => void;
   addMeasure: () => void;
@@ -28,7 +34,8 @@ interface LeadSheetState {
   setCurrentMeasureIndex: (index: number) => void;
   setIsRecording: (isRecording: boolean) => void;
   setTranscript: (transcript: string) => void;
-  loadLeadSheet: (leadSheet: LeadSheet) => void;
+  /** Returns false (and changes nothing) if the sheet isn't usable. */
+  loadLeadSheet: (leadSheet: unknown) => boolean;
   resetLeadSheet: () => void;
 }
 
@@ -53,8 +60,8 @@ function readAutosave(): LeadSheet {
   try {
     const saved = localStorage.getItem(AUTOSAVE_KEY);
     if (saved) {
-      const parsed = JSON.parse(saved) as LeadSheet;
-      if (Array.isArray(parsed?.measures) && parsed.measures.length > 0) return parsed;
+      const sheet = sanitizeLeadSheet(JSON.parse(saved));
+      if (sheet) return sheet;
     }
   } catch (error) {
     console.error('Failed to load autosave:', error);
@@ -74,86 +81,55 @@ export const useLeadSheetStore = create<LeadSheetState>((set) => ({
     })),
 
   setKeySignature: (keySignature) =>
-    set((state) => ({
-      leadSheet: { ...state.leadSheet, keySignature },
-    })),
+    set((state) =>
+      // The staff can only draw these keys; anything else would break the page.
+      KEY_SIGNATURES.includes(keySignature) ? { leadSheet: { ...state.leadSheet, keySignature } } : state
+    ),
 
   setTimeSignature: (timeSignature) =>
-    set((state) => ({
-      leadSheet: { ...state.leadSheet, timeSignature },
-    })),
+    set((state) => {
+      const { leadSheet } = state;
+      if (timeSignature.beats === leadSheet.timeSignature.beats) {
+        return { leadSheet: { ...leadSheet, timeSignature } };
+      }
+      // Re-cut the bars so each chord keeps its length in beats.
+      const measures = relayout(leadSheet.measures, leadSheet.timeSignature.beats, timeSignature.beats);
+      return { leadSheet: { ...leadSheet, timeSignature, measures } };
+    }),
 
   setTempo: (tempo) =>
     set((state) => ({
       leadSheet: { ...state.leadSheet, tempo },
     })),
 
-  addChord: (chord) =>
-    set((state) => {
-      const { leadSheet, currentMeasureIndex } = state;
-      const measures = [...leadSheet.measures];
-      const currentMeasure = { ...measures[currentMeasureIndex] };
+  addChords: (chords) =>
+    set(({ leadSheet }) => ({
+      leadSheet: { ...leadSheet, measures: appendChords(leadSheet.measures, leadSheet.timeSignature.beats, chords) },
+    })),
 
-      // Calculate current beats in measure
-      const currentBeats = currentMeasure.chords.reduce((sum, c) => sum + c.beats, 0);
-      const maxBeats = leadSheet.timeSignature.beats;
+  insertChord: (measureIndex, chord) =>
+    set(({ leadSheet }) => ({
+      leadSheet: {
+        ...leadSheet,
+        measures: insertChordInBar(leadSheet.measures, leadSheet.timeSignature.beats, measureIndex, chord),
+      },
+    })),
 
-      // Check if we need to auto-advance to next measure
-      if (currentBeats >= maxBeats) {
-        // Add new measure if needed
-        if (currentMeasureIndex === measures.length - 1) {
-          measures.push(createEmptyMeasure());
-        }
-        // Add chord to next measure
-        const nextIndex = currentMeasureIndex + 1;
-        const nextMeasure = { ...measures[nextIndex] };
-        nextMeasure.chords = [...nextMeasure.chords, { ...chord, id: generateId() }];
-        measures[nextIndex] = nextMeasure;
+  updateChord: (_measureIndex, chordId, updates) =>
+    set(({ leadSheet }) => ({
+      leadSheet: {
+        ...leadSheet,
+        measures: updateChordInSheet(leadSheet.measures, leadSheet.timeSignature.beats, chordId, updates),
+      },
+    })),
 
-        return {
-          leadSheet: { ...leadSheet, measures },
-          currentMeasureIndex: nextIndex,
-        };
-      }
-
-      // Add to current measure
-      currentMeasure.chords = [...currentMeasure.chords, { ...chord, id: generateId() }];
-      measures[currentMeasureIndex] = currentMeasure;
-
-      // Check if measure is now full and auto-add next measure
-      const newBeats = currentMeasure.chords.reduce((sum, c) => sum + c.beats, 0);
-      if (newBeats >= maxBeats && currentMeasureIndex === measures.length - 1) {
-        measures.push(createEmptyMeasure());
-      }
-
-      return {
-        leadSheet: { ...leadSheet, measures },
-      };
-    }),
-
-  updateChord: (measureIndex, chordId, updates) =>
-    set((state) => {
-      const measures = [...state.leadSheet.measures];
-      const measure = { ...measures[measureIndex] };
-      measure.chords = measure.chords.map((c) =>
-        c.id === chordId ? { ...c, ...updates } : c
-      );
-      measures[measureIndex] = measure;
-      return {
-        leadSheet: { ...state.leadSheet, measures },
-      };
-    }),
-
-  removeChord: (measureIndex, chordId) =>
-    set((state) => {
-      const measures = [...state.leadSheet.measures];
-      const measure = { ...measures[measureIndex] };
-      measure.chords = measure.chords.filter((c) => c.id !== chordId);
-      measures[measureIndex] = measure;
-      return {
-        leadSheet: { ...state.leadSheet, measures },
-      };
-    }),
+  removeChord: (_measureIndex, chordId) =>
+    set(({ leadSheet }) => ({
+      leadSheet: {
+        ...leadSheet,
+        measures: removeChordFromSheet(leadSheet.measures, leadSheet.timeSignature.beats, chordId),
+      },
+    })),
 
   addMeasure: () =>
     set((state) => ({
@@ -183,12 +159,12 @@ export const useLeadSheetStore = create<LeadSheetState>((set) => ({
   setTranscript: (transcript) =>
     set({ transcript }),
 
-  loadLeadSheet: (leadSheet) =>
-    set({
-      leadSheet,
-      currentMeasureIndex: 0,
-      transcript: '',
-    }),
+  loadLeadSheet: (data) => {
+    const leadSheet = sanitizeLeadSheet(data);
+    if (!leadSheet) return false;
+    set({ leadSheet, currentMeasureIndex: 0, transcript: '' });
+    return true;
+  },
 
   resetLeadSheet: () =>
     set({

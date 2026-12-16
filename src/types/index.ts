@@ -8,6 +8,8 @@ export interface ChordEntry {
   name: string;
   beats: number;
   voicingIndex: number;
+  /** Continues the previous chord across a barline: shown in brackets, not re-strummed. */
+  tie?: boolean;
 }
 
 export interface Measure {

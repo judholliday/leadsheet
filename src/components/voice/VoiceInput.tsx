@@ -5,15 +5,10 @@ import { parseChordInput, parseVoiceCommand } from '../../lib/chordParser';
 import type { TimeSignature } from '../../types';
 
 export function VoiceInput() {
-  const {
-    addChord,
-    setKeySignature,
-    setTimeSignature,
-    setTranscript,
-    leadSheet,
-  } = useLeadSheetStore();
-
-  const maxBeats = leadSheet.timeSignature.beats;
+  const addChords = useLeadSheetStore((s) => s.addChords);
+  const setKeySignature = useLeadSheetStore((s) => s.setKeySignature);
+  const setTimeSignature = useLeadSheetStore((s) => s.setTimeSignature);
+  const setTranscript = useLeadSheetStore((s) => s.setTranscript);
 
   const handleResult = useCallback(
     (text: string, isFinal: boolean) => {
@@ -37,14 +32,10 @@ export function VoiceInput() {
       // Try parsing as a chord
       const parsed = parseChordInput(text);
       if (parsed) {
-        addChord({
-          name: parsed.name,
-          beats: Math.min(parsed.beats, maxBeats),
-          voicingIndex: 0,
-        });
+        addChords([{ name: parsed.name, beats: parsed.beats, voicingIndex: 0 }]);
       }
     },
-    [addChord, setKeySignature, setTimeSignature, setTranscript, maxBeats]
+    [addChords, setKeySignature, setTimeSignature, setTranscript]
   );
 
   const {

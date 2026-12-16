@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
-import { parseChordInput } from '../../lib/chordParser';
+import { parseChordEntry } from '../../lib/chordParser';
+import { useDismiss } from '../../hooks/useDismiss';
 import type { ChordEntry } from '../../types';
 
 interface ChordEditorProps {
@@ -9,55 +10,38 @@ interface ChordEditorProps {
   onDelete: (measureIndex: number, chordId: string) => void;
   onClose: () => void;
   position: { x: number; y: number };
+  /** The chord's full length, including the part continued into later bars. */
+  fullBeats: number;
 }
 
-export function ChordEditor({ chord, measureIndex, onUpdate, onDelete, onClose, position }: ChordEditorProps) {
-  const [input, setInput] = useState(`${chord.name} for ${chord.beats}`);
+export function ChordEditor({ chord, measureIndex, onUpdate, onDelete, onClose, position, fullBeats }: ChordEditorProps) {
+  const [input, setInput] = useState(`${chord.name} for ${fullBeats}`);
+  const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    // Focus input on mount
     inputRef.current?.focus();
     inputRef.current?.select();
-
-    // Close on escape
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
-  }, [onClose]);
+  }, []);
+  useDismiss('.chord-editor', onClose);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!input.trim()) return;
 
-    const parsed = parseChordInput(input.trim());
-    if (parsed) {
-      onUpdate(measureIndex, chord.id, {
-        name: parsed.name,
-        beats: parsed.beats,
-      });
-      onClose();
+    const result = parseChordEntry(input);
+    if ('error' in result) {
+      setError(result.error);
+      return;
     }
+    onUpdate(measureIndex, chord.id, { name: result.chord.name, beats: result.chord.beats });
+    onClose();
   };
 
   const handleDelete = () => {
     onDelete(measureIndex, chord.id);
     onClose();
   };
-
-  // Close when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      if (!target.closest('.chord-editor')) {
-        onClose();
-      }
-    };
-    setTimeout(() => document.addEventListener('mousedown', handleClickOutside), 0);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [onClose]);
 
   return (
     <div
@@ -73,10 +57,18 @@ export function ChordEditor({ chord, measureIndex, onUpdate, onDelete, onClose, 
           ref={inputRef}
           type="text"
           value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="e.g., Cmaj7 for 2"
+          onChange={(e) => {
+            setInput(e.target.value);
+            setError(null);
+          }}
+          placeholder="e.g. Cmaj7 for 2"
           className="px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
         />
+        {error && (
+          <p role="alert" className="text-xs text-red-600">
+            {error}
+          </p>
+        )}
         <div className="flex gap-2">
           <button
             type="submit"

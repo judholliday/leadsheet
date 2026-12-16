@@ -42,6 +42,8 @@ export class Player {
   private raf = 0;
   private stopTimer = 0;
   private onPosition: PlayOptions['onPosition'];
+  /** Bumped by every play() and stop(), so a play() still starting up can tell it was cancelled. */
+  private playToken = 0;
 
   get playing(): boolean {
     return this.master !== null;
@@ -49,8 +51,11 @@ export class Player {
 
   async play(sheet: LeadSheet, options: PlayOptions): Promise<void> {
     this.stop();
+    const token = ++this.playToken;
     const ctx = getAudioContext();
     await ctx.resume();
+    // Stop (or another play) was pressed while the audio was starting.
+    if (token !== this.playToken) return;
     this.onPosition = options.onPosition;
 
     const perBar = sheet.timeSignature.beats;
@@ -147,6 +152,7 @@ export class Player {
   }
 
   stop(): void {
+    this.playToken++;
     cancelAnimationFrame(this.raf);
     clearTimeout(this.stopTimer);
     for (const n of this.nodes) {

@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect } from 'react';
 import { Header } from './components/layout';
 import { ChordInput } from './components/leadsheet';
 import { VoiceInput, TranscriptDisplay } from './components/voice';
-import { ChordDiagramPanel, TabEditor } from './components/guitar';
+import { TabEditor } from './components/guitar';
 import { ExportButton } from './components/pdf';
 import { DetectChordsDialog, PlaybackControls } from './components/audio';
 import { useAudioStore } from './store/audioStore';
@@ -14,7 +14,6 @@ import { AUTOSAVE_KEY, useLeadSheetStore } from './store/leadSheetStore';
 import { useVoicingStore } from './store/voicingStore';
 
 function App() {
-  const [selectedChord, setSelectedChord] = useState<string | null>(null);
   const [detectOpen, setDetectOpen] = useState(false);
   const setSourceRecording = useAudioStore((s) => s.setSource);
 
@@ -41,7 +40,6 @@ function App() {
       resetLeadSheet();
       setSourceRecording(null);
       resetVoicings();
-      setSelectedChord(null);
       // Clear autosave
       localStorage.removeItem(AUTOSAVE_KEY);
     }
@@ -120,10 +118,6 @@ function App() {
           </div>
         </div>
 
-        {/* Chord diagrams sidebar */}
-        <div className="w-80 bg-white border-l border-gray-200 overflow-auto">
-          <ChordDiagramPanel selectedChord={selectedChord} />
-        </div>
       </div>
 
       {detectOpen && <DetectChordsDialog onClose={() => setDetectOpen(false)} />}

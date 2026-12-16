@@ -63,16 +63,23 @@ export function DetectChordsDialog({ onClose }: Props) {
   const [level, setLevel] = useState(0);
   const [elapsed, setElapsed] = useState(0);
   const recordingRef = useRef<Recording | null>(null);
+  const analysisRef = useRef<AbortController | null>(null);
+  const previewingRef = useRef(false);
+  useEffect(() => {
+    previewingRef.current = previewing;
+  }, [previewing]);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const { leadSheet, loadLeadSheet } = useLeadSheetStore();
   const setSourceRecording = useAudioStore((s) => s.setSource);
 
-  // Stop audio and the mic if the dialog closes mid-way.
+  // Stop the preview, the mic and any analysis if the dialog closes mid-way.
+  // (Playback of the main sheet started before opening the dialog keeps going.)
   useEffect(
     () => () => {
-      player.stop();
+      if (previewingRef.current) player.stop();
       recordingRef.current?.cancel();
+      analysisRef.current?.abort();
     },
     []
   );
@@ -87,10 +94,16 @@ export function DetectChordsDialog({ onClose }: Props) {
 
   const analyze = useCallback(async (name: string, buffer: AudioBuffer, samples?: Float32Array) => {
     setStep({ kind: 'working', fraction: 0, stage: 'Preparing audio' });
+    analysisRef.current?.abort();
+    const controller = new AbortController();
+    analysisRef.current = controller;
     try {
       const mono = samples ?? (await toAnalysisSamples(buffer));
-      const res = await runAnalysis(mono, ANALYSIS_SAMPLE_RATE, (fraction, stage) =>
-        setStep({ kind: 'working', fraction, stage })
+      const res = await runAnalysis(
+        mono,
+        ANALYSIS_SAMPLE_RATE,
+        (fraction, stage) => setStep({ kind: 'working', fraction, stage }),
+        controller.signal
       );
       if (res.beatTimes.length < 8) {
         throw new Error(
@@ -103,7 +116,10 @@ export function DetectChordsDialog({ onClose }: Props) {
       setBeatsPerBar(res.meter.beatsPerBar);
       setStep({ kind: 'review' });
     } catch (err) {
+      if (controller.signal.aborted) return; // closed or started over
       setStep({ kind: 'error', message: err instanceof Error ? err.message : String(err) });
+    } finally {
+      if (analysisRef.current === controller) analysisRef.current = null;
     }
   }, []);
 
@@ -234,6 +250,7 @@ export function DetectChordsDialog({ onClose }: Props) {
   const hasWork = leadSheet.measures.some((m) => m.chords.length > 0);
 
   const reset = () => {
+    analysisRef.current?.abort();
     player.stop();
     setResult(null);
     setSource(null);
@@ -355,6 +372,9 @@ export function DetectChordsDialog({ onClose }: Props) {
               <div className="w-64 h-2 bg-gray-200 rounded overflow-hidden">
                 <div className="h-full bg-blue-500 transition-all" style={{ width: `${Math.round(step.fraction * 100)}%` }} />
               </div>
+              <button onClick={reset} className={button}>
+                Cancel
+              </button>
             </div>
           )}
 

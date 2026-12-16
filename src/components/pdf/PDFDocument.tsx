@@ -8,6 +8,7 @@ import {
   Line,
   Rect,
   Circle,
+  Path,
 } from '@react-pdf/renderer';
 import type { LeadSheet, Measure as MeasureType } from '../../types';
 import type { ChordPosition } from '../../lib/guitar';
@@ -268,14 +269,14 @@ function PDFMeasureStaff({
       {isFirst && (
         <>
           <Text
-            x={x + 45}
+            x={x + 30 + keySignatureWidth(leadSheet.keySignature)}
             y={staffTop + 10}
             style={{ fontSize: 12, fontWeight: 'bold' }}
           >
             {leadSheet.timeSignature.beats}
           </Text>
           <Text
-            x={x + 45}
+            x={x + 30 + keySignatureWidth(leadSheet.keySignature)}
             y={staffTop + 25}
             style={{ fontSize: 12, fontWeight: 'bold' }}
           >
@@ -297,9 +298,10 @@ function PDFMeasureStaff({
             key={chord.id}
             x={chordX}
             y={staffTop - 10}
+            fill={chord.tie ? '#999' : '#000'}
             style={{ fontSize: 11, fontWeight: 'bold' }}
           >
-            {chord.name}
+            {chord.tie ? `(${chord.name})` : chord.name}
           </Text>
         );
       })}
@@ -307,25 +309,50 @@ function PDFMeasureStaff({
   );
 }
 
-function renderKeySignature(x: number, staffTop: number, keySignature: string) {
-  // Simple key signature rendering (sharps/flats)
-  const sharpKeys: Record<string, number> = { G: 1, D: 2, A: 3, E: 4, B: 5, 'F#': 6 };
-  const flatKeys: Record<string, number> = { F: 1, Bb: 2, Eb: 3, Ab: 4, Db: 5, Gb: 6 };
+// Staff steps below the top line (each step is half a line space) for each
+// accidental of a treble-clef key signature, in the order they are written.
+const SHARP_STEPS = [0, 3, -1, 2, 5, 1, 4]; // F C G D A E B
+const FLAT_STEPS = [4, 1, 5, 2, 6, 3, 7]; // B E A D G C F
+const KEY_ACCIDENTALS: Record<string, number> = {
+  C: 0, G: 1, D: 2, A: 3, E: 4, B: 5, 'F#': 6,
+  F: -1, Bb: -2, Eb: -3, Ab: -4, Db: -5, Gb: -6,
+};
+const ACCIDENTAL_SPACING = 6;
 
-  if (sharpKeys[keySignature]) {
-    return (
-      <Text x={x} y={staffTop + 5} style={{ fontSize: 16 }}>
-        ♯
-      </Text>
+/** Width the key signature takes, so the time signature can go after it. */
+function keySignatureWidth(keySignature: string): number {
+  return Math.abs(KEY_ACCIDENTALS[keySignature] ?? 0) * ACCIDENTAL_SPACING;
+}
+
+/**
+ * Sharps and flats drawn as lines rather than ♯/♭ characters, which the PDF's
+ * built-in Helvetica font doesn't have.
+ */
+function renderKeySignature(x: number, staffTop: number, keySignature: string) {
+  const count = KEY_ACCIDENTALS[keySignature] ?? 0;
+  const steps = count > 0 ? SHARP_STEPS : FLAT_STEPS;
+  const half = STAFF.LINE_SPACING / 2;
+  return steps.slice(0, Math.abs(count)).map((step, i) => {
+    const cx = x + i * ACCIDENTAL_SPACING + 3;
+    const cy = staffTop + step * half;
+    return count > 0 ? (
+      <Path
+        key={i}
+        d={`M ${cx - 1} ${cy - 5} L ${cx - 1} ${cy + 6} M ${cx + 1.5} ${cy - 6} L ${cx + 1.5} ${cy + 5}` +
+          ` M ${cx - 3} ${cy - 0.5} L ${cx + 3.5} ${cy - 2.5} M ${cx - 3} ${cy + 2.5} L ${cx + 3.5} ${cy + 0.5}`}
+        stroke="#000"
+        strokeWidth={0.8}
+      />
+    ) : (
+      <Path
+        key={i}
+        d={`M ${cx - 2} ${cy - 8} L ${cx - 2} ${cy + 3} C ${cx + 3} ${cy - 1}, ${cx + 3} ${cy - 3.5}, ${cx - 2} ${cy - 1}`}
+        stroke="#000"
+        strokeWidth={0.9}
+        fill="none"
+      />
     );
-  } else if (flatKeys[keySignature]) {
-    return (
-      <Text x={x} y={staffTop + 15} style={{ fontSize: 16 }}>
-        ♭
-      </Text>
-    );
-  }
-  return null;
+  });
 }
 
 function PDFChordDiagram({ position }: { position: ChordPosition | null }) {

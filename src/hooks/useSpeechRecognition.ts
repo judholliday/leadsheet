@@ -51,6 +51,14 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}) 
   const [interimTranscript, setInterimTranscript] = useState('');
 
   const recognitionRef = useRef<SpeechRecognition | null>(null);
+  // Callbacks live in refs so a new callback (e.g. after the sheet changes)
+  // doesn't tear down the recognizer mid-session and leave it stopped.
+  const onResultRef = useRef(onResult);
+  const onErrorRef = useRef(onError);
+  useEffect(() => {
+    onResultRef.current = onResult;
+    onErrorRef.current = onError;
+  }, [onResult, onError]);
 
   useEffect(() => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -77,18 +85,18 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}) 
 
         if (finalTranscript) {
           setTranscript((prev) => prev + ' ' + finalTranscript);
-          onResult?.(finalTranscript.trim(), true);
+          onResultRef.current?.(finalTranscript.trim(), true);
         }
 
         setInterimTranscript(interimResult);
         if (interimResult) {
-          onResult?.(interimResult, false);
+          onResultRef.current?.(interimResult, false);
         }
       };
 
       recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
         console.error('Speech recognition error:', event.error);
-        onError?.(event.error);
+        onErrorRef.current?.(event.error);
         setIsListening(false);
       };
 
@@ -109,7 +117,7 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}) 
         recognitionRef.current.abort();
       }
     };
-  }, [continuous, language, onResult, onError]);
+  }, [continuous, language]);
 
   const startListening = useCallback(() => {
     if (recognitionRef.current && !isListening) {

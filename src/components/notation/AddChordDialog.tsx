@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
-import { parseChordInput } from '../../lib/chordParser';
+import { parseChordEntry } from '../../lib/chordParser';
+import { useDismiss } from '../../hooks/useDismiss';
 import type { ChordEntry } from '../../types';
 
 interface AddChordDialogProps {
@@ -7,50 +8,32 @@ interface AddChordDialogProps {
   onAdd: (measureIndex: number, chord: Omit<ChordEntry, 'id'>) => void;
   onClose: () => void;
   position: { x: number; y: number };
+  /** Empty beats left in the bar. */
+  freeBeats: number;
 }
 
-export function AddChordDialog({ measureIndex, onAdd, onClose, position }: AddChordDialogProps) {
+export function AddChordDialog({ measureIndex, onAdd, onClose, position, freeBeats }: AddChordDialogProps) {
   const [input, setInput] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    // Focus input on mount
     inputRef.current?.focus();
-
-    // Close on escape
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
-  }, [onClose]);
+  }, []);
+  useDismiss('.add-chord-dialog', onClose);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!input.trim()) return;
 
-    const parsed = parseChordInput(input.trim());
-    if (parsed) {
-      onAdd(measureIndex, {
-        name: parsed.name,
-        beats: parsed.beats,
-        voicingIndex: 0,
-      });
-      onClose();
+    const result = parseChordEntry(input);
+    if ('error' in result) {
+      setError(result.error);
+      return;
     }
+    onAdd(measureIndex, { name: result.chord.name, beats: result.chord.beats, voicingIndex: 0 });
+    onClose();
   };
-
-  // Close when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      if (!target.closest('.add-chord-dialog')) {
-        onClose();
-      }
-    };
-    setTimeout(() => document.addEventListener('mousedown', handleClickOutside), 0);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [onClose]);
 
   return (
     <div
@@ -63,16 +46,29 @@ export function AddChordDialog({ measureIndex, onAdd, onClose, position }: AddCh
     >
       <form onSubmit={handleSubmit} className="flex flex-col gap-2">
         <label className="text-xs font-semibold text-gray-600">
-          Add chord to measure {measureIndex + 1}:
+          Add chord to bar {measureIndex + 1}:
         </label>
+        <p className="text-xs text-gray-500 -mt-1">
+          {freeBeats > 0
+            ? `${freeBeats} empty beat${freeBeats === 1 ? '' : 's'} here. A longer chord moves later chords along.`
+            : 'This bar is full: the chord goes after it and later chords move along.'}
+        </p>
         <input
           ref={inputRef}
           type="text"
           value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="e.g., Cmaj7 for 2, C 4, Gb 2"
+          onChange={(e) => {
+            setInput(e.target.value);
+            setError(null);
+          }}
+          placeholder="e.g. Cmaj7 for 2, C 4, Gb 2"
           className="px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-green-500 text-sm"
         />
+        {error && (
+          <p role="alert" className="text-xs text-red-600">
+            {error}
+          </p>
+        )}
         <div className="flex gap-2">
           <button
             type="submit"
