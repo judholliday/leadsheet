@@ -46,7 +46,10 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}) 
   } = options;
 
   const [isListening, setIsListening] = useState(false);
-  const [isSupported, setIsSupported] = useState(false);
+  // Known up front, so it doesn't need setting from an effect.
+  const [isSupported] = useState(
+    () => typeof window !== 'undefined' && !!(window.SpeechRecognition || window.webkitSpeechRecognition)
+  );
   const [transcript, setTranscript] = useState('');
   const [interimTranscript, setInterimTranscript] = useState('');
 
@@ -62,7 +65,6 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}) 
 
   useEffect(() => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    setIsSupported(!!SpeechRecognition);
 
     if (SpeechRecognition) {
       const recognition = new SpeechRecognition();

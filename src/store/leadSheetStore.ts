@@ -14,8 +14,6 @@ import { KEY_SIGNATURES } from '../lib/chordParser';
 
 interface LeadSheetState {
   leadSheet: LeadSheet;
-  currentMeasureIndex: number;
-  isRecording: boolean;
   transcript: string;
 
   // Actions
@@ -34,8 +32,6 @@ interface LeadSheetState {
   removeMeasure: (measureIndex: number) => void;
   /** Set or clear a bar's section label, repeat signs or ending. */
   setMeasureForm: (measureIndex: number, updates: Partial<MeasureForm>) => void;
-  setCurrentMeasureIndex: (index: number) => void;
-  setIsRecording: (isRecording: boolean) => void;
   setTranscript: (transcript: string) => void;
   /** Returns false (and changes nothing) if the sheet isn't usable. */
   loadLeadSheet: (leadSheet: unknown) => boolean;
@@ -75,8 +71,6 @@ function readAutosave(): LeadSheet {
 
 export const useLeadSheetStore = create<LeadSheetState>((set) => ({
   leadSheet: readAutosave(),
-  currentMeasureIndex: 0,
-  isRecording: false,
   transcript: '',
 
   setTitle: (title) =>
@@ -146,12 +140,11 @@ export const useLeadSheetStore = create<LeadSheetState>((set) => ({
   removeMeasure: (measureIndex) =>
     set((state) => {
       if (state.leadSheet.measures.length <= 1) return state;
-      const measures = state.leadSheet.measures.filter((_, i) => i !== measureIndex);
-      const newCurrentIndex = Math.min(state.currentMeasureIndex, measures.length - 1);
-      return {
-        leadSheet: { ...state.leadSheet, measures },
-        currentMeasureIndex: newCurrentIndex,
-      };
+      const { beats } = state.leadSheet.timeSignature;
+      const rest = state.leadSheet.measures.filter((_, i) => i !== measureIndex);
+      // Re-cut so a chord held over from the deleted bar doesn't leave a stray tie.
+      const measures = relayout(rest, beats, beats, true);
+      return { leadSheet: { ...state.leadSheet, measures } };
     }),
 
   setMeasureForm: (measureIndex, updates) =>
@@ -163,19 +156,13 @@ export const useLeadSheetStore = create<LeadSheetState>((set) => ({
       return { leadSheet: { ...state.leadSheet, measures } };
     }),
 
-  setCurrentMeasureIndex: (index) =>
-    set({ currentMeasureIndex: index }),
-
-  setIsRecording: (isRecording) =>
-    set({ isRecording }),
-
   setTranscript: (transcript) =>
     set({ transcript }),
 
   loadLeadSheet: (data) => {
     const leadSheet = sanitizeLeadSheet(data);
     if (!leadSheet) return false;
-    set({ leadSheet, currentMeasureIndex: 0, transcript: '' });
+    set({ leadSheet, transcript: '' });
     return true;
   },
 
@@ -185,7 +172,6 @@ export const useLeadSheetStore = create<LeadSheetState>((set) => ({
         ...initialLeadSheet,
         measures: [createEmptyMeasure()],
       },
-      currentMeasureIndex: 0,
       transcript: '',
     }),
 }));

@@ -64,6 +64,7 @@ export function Staff({ leadSheet }: { leadSheet: LeadSheet }) {
   const removeChord = useLeadSheetStore((s) => s.removeChord);
   const insertChord = useLeadSheetStore((s) => s.insertChord);
   const setMeasureForm = useLeadSheetStore((s) => s.setMeasureForm);
+  const removeMeasure = useLeadSheetStore((s) => s.removeMeasure);
 
   const { measures, keySignature, timeSignature } = leadSheet;
   const width = Math.min(available, 900) - 2;
@@ -141,6 +142,19 @@ export function Staff({ leadSheet }: { leadSheet: LeadSheet }) {
               measure={measures[popover.measureIndex]}
               onChange={(updates) => setMeasureForm(popover.measureIndex, updates)}
             />
+          )}
+          {measures.length > 1 && (
+            <button
+              type="button"
+              onClick={() => {
+                removeMeasure(popover.measureIndex);
+                setPopover(null);
+              }}
+              className="mt-2 w-full rounded border border-red-200 px-2 py-1 text-xs text-red-600 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-400"
+              title="Remove this bar and its chords; later bars move back. Undo brings it back."
+            >
+              Delete this bar
+            </button>
           )}
         </AddChordDialog>
       )}

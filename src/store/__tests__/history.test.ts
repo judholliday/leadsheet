@@ -100,3 +100,30 @@ describe('undo for song form', () => {
     expect(sheet().leadSheet.measures[0].section).toBeUndefined();
   });
 });
+
+describe('deleting a bar', () => {
+  beforeEach(() => {
+    sheet().resetLeadSheet();
+    history().clear();
+  });
+
+  it('removes the bar, moves later bars back, and can be undone', () => {
+    add('C');
+    add('G');
+    add('F');
+    sheet().setMeasureForm(2, { section: 'Bridge' });
+    sheet().removeMeasure(1);
+    expect(chords()).toEqual(['C', 'F']);
+    expect(sheet().leadSheet.measures[1].section).toBe('Bridge');
+    history().undo();
+    expect(chords()).toEqual(['C', 'G', 'F']);
+  });
+
+  it('turns a held-over piece into a chord when its first bar is deleted', () => {
+    sheet().addChords([{ name: 'C', beats: 8, voicingIndex: 0 }]);
+    sheet().removeMeasure(0);
+    const first = sheet().leadSheet.measures[0].chords[0];
+    expect(first).toMatchObject({ name: 'C', beats: 4 });
+    expect(first.tie).toBeUndefined();
+  });
+});
