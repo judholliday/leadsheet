@@ -6,7 +6,7 @@
 import type { LeadSheet } from '../../types';
 import type { ChordPosition } from '../guitar';
 import { buildSchedule } from './schedule';
-import type { BeatMarker } from './schedule';
+import type { BeatMarker, Schedule } from './schedule';
 import { noteEndTimes, pluck } from './guitarSynth';
 import { getAudioContext } from './decode';
 
@@ -21,6 +21,10 @@ export interface PlayOptions {
   original?: { buffer: AudioBuffer; beatTimes: number[]; volume?: number };
   /** Start from this measure (0-based). */
   fromMeasure?: number;
+  /** One bar of clicks before the music starts. */
+  countIn?: boolean;
+  /** Play these bars (0-based, inclusive) over and over until stopped. */
+  loop?: { from: number; to: number };
   onPosition?: (pos: { measureIndex: number; beatInMeasure: number } | null) => void;
 }
 
@@ -58,65 +62,44 @@ export class Player {
     if (token !== this.playToken) return;
     this.onPosition = options.onPosition;
 
-    const original = options.original;
+    // A loop plays just its bars, over and over; the recording can't follow it.
+    const loop = options.loop;
+    const playSheet = loop ? { ...sheet, measures: sheet.measures.slice(loop.from, loop.to + 1) } : sheet;
+    const barOffset = loop ? loop.from : 0;
+    const original = loop ? undefined : options.original;
     const beatTimes = original?.beatTimes;
-
-    // Seconds from the sheet's first beat to where playback starts.
-    const full = buildSchedule(sheet, { tempo: options.tempo, voicingState: options.voicingState, customVoicings: options.customVoicings, beatTimes, bass: true });
-    // The first time that bar is played (bars can repeat).
-    const fromMeasure = options.fromMeasure ?? 0;
-    const offset = full.beats.find((b) => b.measureIndex === fromMeasure)?.time ?? 0;
-    const schedule = buildSchedule(sheet, {
+    const scheduleOptions = {
       tempo: options.tempo,
       voicingState: options.voicingState,
       customVoicings: options.customVoicings,
       beatTimes,
       bass: true,
-      offset,
-    });
+    };
+
+    // Seconds from the sheet's first beat to where playback starts: the first
+    // time that bar is played (bars can repeat).
+    const fromMeasure = loop ? 0 : (options.fromMeasure ?? 0);
+    const full = buildSchedule(playSheet, scheduleOptions);
+    const offset = full.beats.find((b) => b.measureIndex === fromMeasure)?.time ?? 0;
+    const schedule = offset ? buildSchedule(playSheet, { ...scheduleOptions, offset }) : full;
 
     const master = ctx.createGain();
     master.gain.value = 0.9;
     master.connect(ctx.destination);
     this.master = master;
-    const start = ctx.currentTime + 0.1;
 
-    if (options.chords !== false) {
-      const ends = noteEndTimes(schedule);
-      const bus = ctx.createGain();
-      bus.gain.value = original ? 0.8 : 1;
-      bus.connect(master);
-      schedule.notes.forEach((ev, i) => {
-        const src = ctx.createBufferSource();
-        src.buffer = noteBuffer(ctx, ev.midi);
-        const g = ctx.createGain();
-        g.gain.value = ev.velocity * 0.3;
-        src.connect(g).connect(bus);
-        const t = start + ev.time;
-        src.start(t);
-        if (Number.isFinite(ends[i])) {
-          g.gain.setTargetAtTime(0, start + ends[i], 0.015);
-          src.stop(start + ends[i] + 0.2);
-        }
-        this.nodes.push(src);
-      });
+    // One bar of clicks before the music, at the playing tempo.
+    const beatLength =
+      beatTimes && beatTimes.length > 1 ? (beatTimes[beatTimes.length - 1] - beatTimes[0]) / (beatTimes.length - 1) : 60 / options.tempo;
+    const countIn = options.countIn ? sheet.timeSignature.beats * beatLength : 0;
+    const start = ctx.currentTime + 0.1 + countIn;
+    for (let b = 0; options.countIn && b < sheet.timeSignature.beats; b++) {
+      this.click(ctx, master, start - countIn + b * beatLength, b === 0);
     }
 
-    if (options.metronome) {
-      for (const click of schedule.clicks) {
-        const osc = ctx.createOscillator();
-        osc.frequency.value = click.accent ? 1500 : 1000;
-        const g = ctx.createGain();
-        const t = start + click.time;
-        g.gain.setValueAtTime(0, t);
-        g.gain.linearRampToValueAtTime(click.accent ? 0.35 : 0.2, t + 0.002);
-        g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
-        osc.connect(g).connect(master);
-        osc.start(t);
-        osc.stop(t + 0.06);
-        this.nodes.push(osc);
-      }
-    }
+    // Ringing chords are cut at the end of a loop pass.
+    const passLength = schedule.end;
+    this.schedulePass(ctx, master, schedule, start, options, loop ? passLength : null, !!original);
 
     if (original && beatTimes?.length) {
       const src = ctx.createBufferSource();
@@ -129,22 +112,85 @@ export class Player {
       this.nodes.push(src);
     }
 
-    const totalEnd = schedule.end + 0.3;
-    this.trackPosition(start, schedule.beats, totalEnd);
-    this.stopTimer = window.setTimeout(() => this.stop(), (totalEnd + 0.2) * 1000);
+    this.trackPosition(start, schedule.beats, loop ? passLength : null, barOffset, schedule.end + 0.3);
+
+    if (loop && passLength > 0.2) {
+      // Queue each pass a little before the previous one ends, until Stop.
+      const lead = Math.min(1, passLength / 2);
+      let next = start + passLength;
+      const queue = () => {
+        if (token !== this.playToken) return; // stopped or restarted
+        this.schedulePass(ctx, master, schedule, next, options, passLength, false);
+        next += passLength;
+        this.stopTimer = window.setTimeout(queue, Math.max(0, next - lead - ctx.currentTime) * 1000);
+      };
+      this.stopTimer = window.setTimeout(queue, Math.max(0, next - lead - ctx.currentTime) * 1000);
+    } else {
+      this.stopTimer = window.setTimeout(() => this.stop(), (start - ctx.currentTime + schedule.end + 0.5) * 1000);
+    }
   }
 
-  private trackPosition(start: number, beats: BeatMarker[], end: number) {
+  /** The chords (and metronome) of one schedule, starting at `start`. */
+  private schedulePass(
+    ctx: AudioContext,
+    master: GainNode,
+    schedule: Schedule,
+    start: number,
+    options: PlayOptions,
+    cutAt: number | null,
+    underRecording: boolean
+  ) {
+    if (options.chords !== false) {
+      const ends = noteEndTimes(schedule);
+      const bus = ctx.createGain();
+      bus.gain.value = underRecording ? 0.8 : 1;
+      bus.connect(master);
+      schedule.notes.forEach((ev, i) => {
+        const src = ctx.createBufferSource();
+        src.buffer = noteBuffer(ctx, ev.midi);
+        const g = ctx.createGain();
+        g.gain.value = ev.velocity * 0.3;
+        src.connect(g).connect(bus);
+        src.start(start + ev.time);
+        const end = Number.isFinite(ends[i]) ? ends[i] : cutAt;
+        if (end !== null) {
+          g.gain.setTargetAtTime(0, start + end, 0.015);
+          src.stop(start + end + 0.2);
+        }
+        this.nodes.push(src);
+      });
+    }
+    if (options.metronome) {
+      for (const click of schedule.clicks) this.click(ctx, master, start + click.time, click.accent);
+    }
+  }
+
+  private click(ctx: AudioContext, master: GainNode, t: number, accent: boolean) {
+    const osc = ctx.createOscillator();
+    osc.frequency.value = accent ? 1500 : 1000;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(accent ? 0.35 : 0.2, t + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    osc.connect(g).connect(master);
+    osc.start(t);
+    osc.stop(t + 0.06);
+    this.nodes.push(osc);
+  }
+
+  /** Report the bar and beat being played; with a loop, `passLength` wraps the time. */
+  private trackPosition(start: number, beats: BeatMarker[], passLength: number | null, barOffset: number, end: number) {
     const ctx = getAudioContext();
     let last = -1;
     const tick = () => {
-      const t = ctx.currentTime - start;
-      if (t > end) return;
-      let i = last < 0 ? 0 : last;
+      let t = ctx.currentTime - start;
+      if (passLength === null && t > end) return;
+      if (passLength !== null && t >= 0) t %= passLength;
+      let i = -1;
       while (i + 1 < beats.length && beats[i + 1].time <= t) i++;
-      if (t >= 0 && i !== last && beats[i]) {
+      if (t >= 0 && i >= 0 && i !== last) {
         last = i;
-        this.onPosition?.({ measureIndex: beats[i].measureIndex, beatInMeasure: beats[i].beatInMeasure });
+        this.onPosition?.({ measureIndex: beats[i].measureIndex + barOffset, beatInMeasure: beats[i].beatInMeasure });
       }
       this.raf = requestAnimationFrame(tick);
     };

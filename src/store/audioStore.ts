@@ -18,11 +18,16 @@ interface AudioState {
   position: { measureIndex: number; beatInMeasure: number } | null;
   metronome: boolean;
   withRecording: boolean;
+  countIn: boolean;
+  /** Bars to loop, 1-based and inclusive, when `on`. */
+  loop: { on: boolean; from: number; to: number };
   setSource: (source: SourceRecording | null) => void;
   setPlaying: (isPlaying: boolean) => void;
   setPosition: (position: AudioState['position']) => void;
   setMetronome: (on: boolean) => void;
   setWithRecording: (on: boolean) => void;
+  setCountIn: (on: boolean) => void;
+  setLoop: (loop: Partial<AudioState['loop']>) => void;
 }
 
 export const useAudioStore = create<AudioState>((set) => ({
@@ -31,9 +36,13 @@ export const useAudioStore = create<AudioState>((set) => ({
   position: null,
   metronome: false,
   withRecording: true,
+  countIn: false,
+  loop: { on: false, from: 1, to: 4 },
   setSource: (source) => set({ source }),
   setPlaying: (isPlaying) => set({ isPlaying }),
   setPosition: (position) => set({ position }),
   setMetronome: (metronome) => set({ metronome }),
   setWithRecording: (withRecording) => set({ withRecording }),
+  setCountIn: (countIn) => set({ countIn }),
+  setLoop: (loop) => set((s) => ({ loop: { ...s.loop, ...loop } })),
 }));

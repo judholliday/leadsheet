@@ -19,8 +19,25 @@ export function PlaybackControls() {
       setTempo: s.setTempo,
     }))
   );
-  const { source, isPlaying, metronome, withRecording, setPlaying, setPosition, setMetronome, setWithRecording } = useAudioStore(
+  const {
+    source,
+    isPlaying,
+    metronome,
+    withRecording,
+    countIn,
+    loop,
+    setPlaying,
+    setPosition,
+    setMetronome,
+    setWithRecording,
+    setCountIn,
+    setLoop,
+  } = useAudioStore(
     useShallow((s) => ({
+      countIn: s.countIn,
+      loop: s.loop,
+      setCountIn: s.setCountIn,
+      setLoop: s.setLoop,
       source: s.source,
       isPlaying: s.isPlaying,
       metronome: s.metronome,
@@ -38,7 +55,11 @@ export function PlaybackControls() {
   const barLengthChanged = !!source && source.beatsPerBar !== leadSheet.timeSignature.beats;
   const repeats = hasRepeats(leadSheet.measures);
   const recordingUsable = !!source && !barLengthChanged && !repeats;
-  const useRecording = recordingUsable && withRecording;
+  const bars = leadSheet.measures.length;
+  // Loop bars, kept inside the sheet as it changes.
+  const loopFrom = Math.min(Math.max(1, loop.from), bars);
+  const loopTo = Math.min(Math.max(loopFrom, loop.to), bars);
+  const useRecording = recordingUsable && withRecording && !loop.on;
 
   const [error, setError] = useState<string | null>(null);
 
@@ -58,6 +79,8 @@ export function PlaybackControls() {
         voicingState,
         customVoicings,
         metronome,
+        countIn,
+        loop: loop.on ? { from: loopFrom - 1, to: loopTo - 1 } : undefined,
         original: useRecording ? { buffer: source!.buffer, beatTimes: source!.beatTimes } : undefined,
         onPosition: (pos) => {
           setPosition(pos);
@@ -104,6 +127,42 @@ export function PlaybackControls() {
         <input type="checkbox" checked={metronome} disabled={isPlaying} onChange={(e) => setMetronome(e.target.checked)} />
         Click
       </label>
+      <label className="flex items-center gap-1 text-gray-600" title="One bar of clicks before the music starts">
+        <input type="checkbox" checked={countIn} disabled={isPlaying} onChange={(e) => setCountIn(e.target.checked)} />
+        Count-in
+      </label>
+      <span className="flex items-center gap-1 text-gray-600">
+        <label className="flex items-center gap-1" title="Play some bars over and over until you press Stop">
+          <input type="checkbox" checked={loop.on} disabled={isPlaying} onChange={(e) => setLoop({ on: e.target.checked })} />
+          Loop
+        </label>
+        {loop.on && (
+          <>
+            <span className="sr-only">from bar</span>
+            <input
+              type="number"
+              min={1}
+              max={bars}
+              value={loopFrom}
+              disabled={isPlaying}
+              onChange={(e) => setLoop({ from: Number(e.target.value) || 1 })}
+              className="w-12 border border-gray-300 rounded px-1 py-1 disabled:bg-gray-100"
+              aria-label="Loop from bar"
+            />
+            –
+            <input
+              type="number"
+              min={1}
+              max={bars}
+              value={loopTo}
+              disabled={isPlaying}
+              onChange={(e) => setLoop({ to: Number(e.target.value) || 1 })}
+              className="w-12 border border-gray-300 rounded px-1 py-1 disabled:bg-gray-100"
+              aria-label="Loop to bar"
+            />
+          </>
+        )}
+      </span>
       {source && (
         <label
           className="flex items-center gap-1 text-gray-600"
