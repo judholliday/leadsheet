@@ -62,7 +62,7 @@ export function useFileOperations() {
           }
           // A loaded sheet has no recording behind it.
           useAudioStore.getState().setSource(null);
-          useVoicingStore.getState().load(data.voicingState ?? {}, data.customVoicings ?? {});
+          useVoicingStore.getState().merge(data.voicingState, data.customVoicings);
         } catch (error) {
           console.error('Failed to load file:', error);
           alert('Failed to load file. Please make sure it\'s a valid lead sheet file.');

@@ -12,7 +12,6 @@ import { StaffRenderer } from './components/notation/StaffRenderer';
 import { ChordLegend } from './components/notation/ChordLegend';
 import { useFileOperations } from './hooks';
 import { AUTOSAVE_KEY, useLeadSheetStore } from './store/leadSheetStore';
-import { useVoicingStore } from './store/voicingStore';
 
 function App() {
   const [detectOpen, setDetectOpen] = useState(false);
@@ -30,21 +29,17 @@ function App() {
     }
   }, [leadSheet]);
 
-  // Voicing choices and custom tabs persist themselves (see voicingStore)
-  const resetVoicings = useVoicingStore((s) => s.reset);
-
   const { saveFile, loadFile } = useFileOperations();
 
   const handleNew = useCallback(() => {
-    if (confirm('Start a new, empty sheet? You can bring this one back with Undo, but your custom tab shapes will be cleared.')) {
+    if (confirm('Start a new, empty sheet? You can bring this one back with Undo. Your custom tab shapes are kept.')) {
       player.stop();
       resetLeadSheet();
       setSourceRecording(null);
-      resetVoicings();
       // Clear autosave
       localStorage.removeItem(AUTOSAVE_KEY);
     }
-  }, [resetLeadSheet, resetVoicings, setSourceRecording]);
+  }, [resetLeadSheet, setSourceRecording]);
 
   return (
     <div className="min-h-screen bg-gray-100 flex flex-col">

@@ -30,8 +30,11 @@ interface VoicingState {
   addCustom: (chordName: string, position: ChordPosition) => void;
   updateCustom: (chordName: string, customIndex: number, position: ChordPosition) => void;
   removeCustom: (chordName: string, customIndex: number) => void;
-  load: (selected: VoicingSelection, custom: CustomVoicings) => void;
-  reset: () => void;
+  /**
+   * Bring in the shapes saved with a file: its custom shapes join yours
+   * (skipping ones you already have) and its chosen shapes are selected.
+   */
+  merge: (selected: unknown, custom: unknown) => void;
   openEditor: (target: TabEditorTarget) => void;
   closeEditor: () => void;
 }
@@ -58,6 +61,78 @@ export function getVoicings(chordName: string, custom: CustomVoicings): Voicing[
     customIndex: null,
   }));
   return [...customList, ...builtIn];
+}
+
+const isIntArray = (v: unknown): v is number[] =>
+  Array.isArray(v) && v.every((n) => Number.isInteger(n));
+
+/** A usable chord shape, or null. Files can hold anything. */
+export function toPosition(v: unknown): ChordPosition | null {
+  if (!v || typeof v !== 'object') return null;
+  const p = v as Record<string, unknown>;
+  if (!isIntArray(p.frets) || p.frets.length !== 6) return null;
+  const baseFret = Number.isInteger(p.baseFret) ? (p.baseFret as number) : 1;
+  return {
+    frets: p.frets,
+    fingers: isIntArray(p.fingers) && p.fingers.length === 6 ? p.fingers : [0, 0, 0, 0, 0, 0],
+    baseFret: Math.min(Math.max(baseFret, 1), 24),
+    barres: isIntArray(p.barres) ? p.barres : [],
+    ...(p.capo === true ? { capo: true } : {}),
+    midi: isIntArray(p.midi) ? p.midi : [],
+  };
+}
+
+export const sameShape = (a: ChordPosition, b: ChordPosition) =>
+  a.baseFret === b.baseFret && a.frets.every((f, i) => f === b.frets[i]);
+
+function readCustom(v: unknown): CustomVoicings {
+  const out: CustomVoicings = {};
+  if (!v || typeof v !== 'object') return out;
+  for (const [name, list] of Object.entries(v)) {
+    if (!Array.isArray(list)) continue;
+    const positions = list.map(toPosition).filter((p): p is ChordPosition => p !== null);
+    if (positions.length) out[name] = positions;
+  }
+  return out;
+}
+
+function readSelection(v: unknown): VoicingSelection {
+  const out: VoicingSelection = {};
+  if (!v || typeof v !== 'object') return out;
+  for (const [name, i] of Object.entries(v)) if (Number.isInteger(i) && (i as number) >= 0) out[name] = i as number;
+  return out;
+}
+
+/** Merge a file's voicings into the user's library (pure, for testing). */
+export function mergeVoicings(
+  mine: { selected: VoicingSelection; custom: CustomVoicings },
+  fileSelectedRaw: unknown,
+  fileCustomRaw: unknown
+): { selected: VoicingSelection; custom: CustomVoicings } {
+  const fileSelected = readSelection(fileSelectedRaw);
+  const fileCustom = readCustom(fileCustomRaw);
+  const custom = { ...mine.custom };
+  const selected = { ...mine.selected };
+
+  for (const [name, list] of Object.entries(fileCustom)) {
+    const existing = custom[name] ?? [];
+    const added = list.filter((p) => !existing.some((e) => sameShape(e, p)));
+    if (added.length) custom[name] = [...added, ...existing];
+  }
+  for (const [name, index] of Object.entries(fileSelected)) {
+    const chosen = getVoicings(name, fileCustom)[index]?.position;
+    if (!chosen) continue;
+    const at = getVoicings(name, custom).findIndex((v) => sameShape(v.position, chosen));
+    if (at >= 0) selected[name] = at;
+  }
+  // Selections of chords whose custom list grew still point at the same shape
+  for (const name of Object.keys(fileCustom)) {
+    if (name in fileSelected || !(name in mine.selected)) continue;
+    const before = getVoicings(name, mine.custom)[mine.selected[name]]?.position;
+    const at = before ? getVoicings(name, custom).findIndex((v) => sameShape(v.position, before)) : -1;
+    selected[name] = Math.max(at, 0);
+  }
+  return { selected, custom };
 }
 
 /** The voicing currently selected for a chord, falling back to the first. */
@@ -111,8 +186,8 @@ export const useVoicingStore = create<VoicingState>()(
           return { custom, selected: { ...s.selected, [chordName]: next } };
         }),
 
-      load: (selected, custom) => set({ selected, custom, editor: null }),
-      reset: () => set({ selected: {}, custom: {}, editor: null }),
+      merge: (selected, custom) =>
+        set((s) => ({ ...mergeVoicings(s, selected, custom), editor: null })),
       openEditor: (target) => set({ editor: target }),
       closeEditor: () => set({ editor: null }),
     }),
