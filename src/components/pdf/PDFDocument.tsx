@@ -312,27 +312,52 @@ function PDFMeasureStaff({
       )}
 
       {/* Chord symbols above staff */}
-      {measure.chords.map((chord, chordIndex) => {
+      {(() => {
+        const beatWidth = (width - chordStart - 10) / leadSheet.timeSignature.beats;
+        const labels = measure.chords.map((chord, chordIndex) => {
+          // Room up to the next chord in this bar (the last one may run on a little).
+          const isLast = chordIndex === measure.chords.length - 1;
+          const room = chord.beats * beatWidth + (isLast ? 10 : -3);
+          return fitLabel(chord.tie ? `(${chord.name})` : chord.name, room, chord.tie);
+        });
+        // Too crowded for one line: stagger every other label upwards.
+        const stagger = labels.some((l) => !l.fits);
+        return measure.chords.map((chord, chordIndex) => {
         const startBeat = measure.chords
           .slice(0, chordIndex)
           .reduce((sum, c) => sum + c.beats, 0);
-        const beatRatio = startBeat / leadSheet.timeSignature.beats;
-        const chordX = x + chordStart + beatRatio * (width - chordStart - 10);
+        const chordX = x + chordStart + startBeat * beatWidth;
+        const label = labels[chordIndex];
+        const raise = stagger && chordIndex % 2 === 1 ? 10 : 0;
 
         return (
           <Text
             key={chord.id}
             x={chordX}
-            y={staffTop - 10}
+            y={staffTop - 10 - raise}
             fill={chord.tie ? '#999' : '#000'}
-            style={{ fontSize: 11, fontWeight: 'bold' }}
+            style={{ fontSize: label.size, fontWeight: 'bold' }}
           >
-            {chord.tie ? `(${chord.name})` : chord.name}
+            {label.text}
           </Text>
         );
-      })}
+        });
+      })()}
     </>
   );
+}
+
+/** Rough width of Helvetica Bold text, in points. */
+const textWidth = (text: string, size: number) => text.length * size * 0.68;
+
+/**
+ * Shrink a chord label to fit the room it has; a held-over chord that still
+ * doesn't fit becomes a dash, since its name is in the bar before.
+ */
+function fitLabel(text: string, room: number, isTie = false): { text: string; size: number; fits: boolean } {
+  for (const size of [11, 10, 9, 8]) if (textWidth(text, size) <= room) return { text, size, fits: true };
+  if (isTie) return { text: '–', size: 11, fits: true };
+  return { text, size: 9, fits: false };
 }
 
 /**
