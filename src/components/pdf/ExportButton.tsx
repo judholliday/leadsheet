@@ -1,16 +1,19 @@
 import { useState } from 'react';
-import { pdf } from '@react-pdf/renderer';
-import { LeadSheetPDFDocument } from './PDFDocument';
 import { useLeadSheetStore } from '../../store/leadSheetStore';
 import { getSelectedPosition, useVoicingStore } from '../../store/voicingStore';
 
 export function ExportButton() {
-  const { leadSheet } = useLeadSheetStore();
   const [isExporting, setIsExporting] = useState(false);
 
   const handleExport = async () => {
     setIsExporting(true);
     try {
+      // The PDF library is large, so it's only loaded when someone exports.
+      const [{ pdf }, { LeadSheetPDFDocument }] = await Promise.all([
+        import('@react-pdf/renderer'),
+        import('./PDFDocument'),
+      ]);
+      const { leadSheet } = useLeadSheetStore.getState();
       const { selected, custom } = useVoicingStore.getState();
       const blob = await pdf(
         <LeadSheetPDFDocument

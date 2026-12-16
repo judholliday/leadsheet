@@ -1,17 +1,22 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, lazy, Suspense } from 'react';
 import { Header } from './components/layout';
 import { UndoRedo } from './components/layout/UndoRedo';
 import { ChordInput } from './components/leadsheet';
 import { VoiceInput, TranscriptDisplay } from './components/voice';
 import { TabEditor } from './components/guitar';
 import { ExportButton } from './components/pdf';
-import { DetectChordsDialog, PlaybackControls } from './components/audio';
+import { PlaybackControls } from './components/audio/PlaybackControls';
 import { useAudioStore } from './store/audioStore';
 import { player } from './lib/audio/player';
 import { Staff } from './components/notation/Staff';
 import { ChordLegend } from './components/notation/ChordLegend';
 import { useFileOperations } from './hooks';
 import { AUTOSAVE_KEY, useLeadSheetStore } from './store/leadSheetStore';
+
+// Chord detection is only loaded when it's opened.
+const DetectChordsDialog = lazy(() =>
+  import('./components/audio/DetectChordsDialog').then((m) => ({ default: m.DetectChordsDialog }))
+);
 
 function App() {
   const [detectOpen, setDetectOpen] = useState(false);
@@ -120,10 +125,22 @@ function App() {
 
       </div>
 
-      {detectOpen && <DetectChordsDialog onClose={() => setDetectOpen(false)} />}
+      {detectOpen && (
+        <Suspense fallback={<LoadingOverlay />}>
+          <DetectChordsDialog onClose={() => setDetectOpen(false)} />
+        </Suspense>
+      )}
       <TabEditor />
     </div>
   );
 }
 
 export default App;
+
+function LoadingOverlay() {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30" role="status">
+      <span className="rounded bg-white px-4 py-2 text-sm shadow">Loading…</span>
+    </div>
+  );
+}
