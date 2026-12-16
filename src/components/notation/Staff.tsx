@@ -1,4 +1,5 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { ChordEntry, LeadSheet, Measure } from '../../types';
 import { ChordEditor } from './ChordEditor';
 import { AddChordDialog } from './AddChordDialog';
@@ -24,6 +25,8 @@ interface Popover {
   chord?: ChordEntry;
   x: number;
   y: number;
+  /** Opened from the keyboard: start with this text and carry on bar by bar. */
+  typed?: string;
 }
 
 /** Width of an element, kept up to date as the window changes. */
@@ -79,6 +82,40 @@ export function Staff({ leadSheet }: { leadSheet: LeadSheet }) {
   const open = (p: Popover) =>
     setPopover({ ...p, x: Math.max(0, Math.min(p.x, width - POPOVER_WIDTH)) });
 
+  // Bars are buttons: arrow keys move between them, and typing a chord letter
+  // (or Enter) opens the chord box there.
+  const barRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  // The latest layout, for code that runs a frame after an edit.
+  const latestBars = useRef(bars);
+  useLayoutEffect(() => {
+    latestBars.current = bars;
+  }, [bars]);
+  const barsPerLine = bars.length ? bars.filter((b) => b.line === 0).length : 1;
+  const focusBar = (index: number) => barRefs.current[Math.max(0, Math.min(index, bars.length - 1))]?.focus();
+  const openAdd = (bar: BarPlace, typed?: string) =>
+    open({ kind: 'add', measureIndex: bar.index, x: bar.contentX - 10, y: staffTop(bar.line) + STAFF_HEIGHT + 8, typed });
+  const onBarKey = (e: React.KeyboardEvent, bar: BarPlace) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const move = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -barsPerLine, ArrowDown: barsPerLine }[e.key];
+    if (move) {
+      e.preventDefault();
+      focusBar(bar.index + move);
+    } else if (/^[a-gA-G]$/.test(e.key)) {
+      e.preventDefault();
+      // Render the chord box now, so the keys typed next land in it.
+      flushSync(() => openAdd(bar, e.key.toUpperCase()));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      flushSync(() => openAdd(bar, ''));
+    }
+  };
+  const closePopover = () => {
+    const wasTyping = popover?.typed !== undefined ? popover.measureIndex : null;
+    flushSync(() => setPopover(null));
+    // Back to the bar, so the keyboard can carry on from there.
+    if (wasTyping !== null) focusBar(wasTyping);
+  };
+
   return (
     <div ref={ref} className="relative w-full">
       <StaffDrawing bars={bars} leadSheet={leadSheet} width={width} height={height} staffTop={staffTop} />
@@ -89,7 +126,11 @@ export function Staff({ leadSheet }: { leadSheet: LeadSheet }) {
       {bars.map((bar) => (
         <button
           key={measures[bar.index].id}
-          onClick={() => open({ kind: 'add', measureIndex: bar.index, x: bar.contentX - 10, y: staffTop(bar.line) + STAFF_HEIGHT + 8 })}
+          ref={(el) => {
+            barRefs.current[bar.index] = el;
+          }}
+          onClick={() => openAdd(bar)}
+          onKeyDown={(e) => onBarKey(e, bar)}
           className="absolute rounded border border-transparent hover:border-blue-300 hover:border-dashed hover:bg-blue-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           style={{
             left: bar.contentX - 6,
@@ -97,8 +138,10 @@ export function Staff({ leadSheet }: { leadSheet: LeadSheet }) {
             width: bar.x + bar.width - bar.contentX + 4,
             height: STAFF_HEIGHT + 12,
           }}
-          title="Click to add a chord, or to mark a section, repeat or ending"
-          aria-label={`Bar ${bar.index + 1}: add a chord or mark the song form`}
+          title="Click to add a chord, or to mark a section, repeat or ending. With the keyboard: arrows move, type a chord letter to add one."
+          aria-label={`Bar ${bar.index + 1}: ${
+            measures[bar.index].chords.map((c) => c.name).join(', ') || 'empty'
+          }. Type a chord or press Enter to add one.`}
         />
       ))}
 
@@ -126,9 +169,25 @@ export function Staff({ leadSheet }: { leadSheet: LeadSheet }) {
       )}
       {popover?.kind === 'add' && (
         <AddChordDialog
+          key={`${popover.measureIndex}-${popover.typed ?? ''}`}
           measureIndex={popover.measureIndex}
           onAdd={insertChord}
-          onClose={() => setPopover(null)}
+          onClose={closePopover}
+          initialText={popover.typed}
+          onAddedNext={
+            popover.typed === undefined
+              ? undefined
+              : () => {
+                  // Show the new layout now (the store adds an empty bar after a full
+                  // last bar), then open the next bar's box straight away, so keys
+                  // typed in between aren't lost.
+                  const next = popover.measureIndex + 1;
+                  flushSync(() => setPopover(null));
+                  const bar = latestBars.current[next];
+                  if (bar) flushSync(() => openAdd(bar, ''));
+                  else focusBar(next - 1);
+                }
+          }
           position={popover}
           freeBeats={Math.max(
             0,
