@@ -17,6 +17,7 @@ import type { ChordPosition } from '../../lib/guitar';
 import { diagramFretCount } from '../../lib/guitar/tab';
 import { G_CLEF_PATH, clefTransform, keySignaturePaths, keySignatureSpaces, repeatSign, slashPoints } from '../../lib/sheet/engraving';
 import { endingSpan } from '../../lib/sheet/form';
+import { shapeName } from '../../lib/sheet/transpose';
 import { fitLabel, layoutStaff, staggered, type BarPlace } from '../../lib/sheet/staffLayout';
 
 const styles = StyleSheet.create({
@@ -86,6 +87,7 @@ export function LeadSheetPDFDocument({ leadSheet, getPosition }: PDFDocumentProp
           <Text style={styles.title}>{leadSheet.title}</Text>
           <View style={styles.metadata}>
             <Text>Key: {leadSheet.keySignature}</Text>
+            {leadSheet.capo ? <Text>Capo {leadSheet.capo}</Text> : null}
             <Text>
               Time: {leadSheet.timeSignature.beats}/{leadSheet.timeSignature.noteValue}
             </Text>
@@ -99,8 +101,11 @@ export function LeadSheetPDFDocument({ leadSheet, getPosition }: PDFDocumentProp
             <View style={styles.diagramsGrid}>
               {uniqueChords.map((chordName) => (
                 <View key={chordName} style={styles.diagramContainer}>
-                  <Text style={styles.diagramTitle}>{chordName}</Text>
-                  <PDFChordDiagram position={getPosition(chordName)} />
+                  <Text style={styles.diagramTitle}>
+                    {chordName}
+                    {leadSheet.capo ? ` (${shapeName(chordName, leadSheet.capo, leadSheet.keySignature)})` : ''}
+                  </Text>
+                  <PDFChordDiagram position={getPosition(shapeName(chordName, leadSheet.capo, leadSheet.keySignature))} />
                 </View>
               ))}
             </View>

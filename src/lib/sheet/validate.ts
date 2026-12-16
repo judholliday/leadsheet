@@ -42,12 +42,14 @@ export function sanitizeLeadSheet(data: unknown): LeadSheet | null {
 
   const key = typeof data.keySignature === 'string' && KEY_SIGNATURES.includes(data.keySignature) ? data.keySignature : 'C';
   const tempo = Number(data.tempo);
+  const capo = Number(data.capo);
 
   return {
     title: typeof data.title === 'string' ? data.title : 'Untitled Lead Sheet',
     keySignature: key,
     timeSignature,
     ...(Number.isFinite(tempo) && tempo >= 30 && tempo <= 300 ? { tempo } : {}),
+    ...(Number.isInteger(capo) && capo >= 1 && capo <= 11 ? { capo } : {}),
     // Re-cut the bars so none is longer than the time signature.
     measures: relayout(measures, timeSignature.beats, timeSignature.beats, true),
   };

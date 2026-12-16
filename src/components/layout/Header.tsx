@@ -5,12 +5,13 @@ import { useShallow } from 'zustand/react/shallow';
 const KEYS = ['C', 'G', 'D', 'A', 'E', 'B', 'F#', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F'];
 
 export function Header() {
-  const { leadSheet, setTitle, setKeySignature, setTimeSignature } = useLeadSheetStore(
+  const { leadSheet, setTitle, setKeySignature, setTimeSignature, setCapo } = useLeadSheetStore(
     useShallow((s) => ({
       leadSheet: s.leadSheet,
       setTitle: s.setTitle,
       setKeySignature: s.setKeySignature,
       setTimeSignature: s.setTimeSignature,
+      setCapo: s.setCapo,
     }))
   );
 
@@ -37,6 +38,24 @@ export function Header() {
               {KEYS.map((key) => (
                 <option key={key} value={key}>
                   {key}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <label className="text-sm font-medium text-gray-600" htmlFor="capo">Capo:</label>
+            <select
+              id="capo"
+              value={leadSheet.capo ?? 0}
+              onChange={(e) => setCapo(Number(e.target.value))}
+              className="border border-gray-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              title="Show guitar shapes for a capo on this fret"
+            >
+              <option value={0}>None</option>
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
+                <option key={n} value={n}>
+                  {n}
                 </option>
               ))}
             </select>

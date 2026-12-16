@@ -4,6 +4,7 @@
  */
 import type { LeadSheet } from '../../types';
 import { getSelectedPosition, type ChordPosition } from '../guitar';
+import { shapeName } from '../sheet/transpose';
 import { playOrder } from '../sheet/form';
 
 export interface NoteEvent {
@@ -84,8 +85,11 @@ export function buildSchedule(sheet: LeadSheet, options: ScheduleOptions): Sched
     previous = measureIndex;
     let beatInMeasure = 0;
     for (const chord of measure.chords) {
-      const voicing = options.voicingState?.[chord.name] ?? chord.voicingIndex ?? 0;
-      const midi = chordMidi(chord.name, voicing, options.customVoicings?.[chord.name]);
+      // With a capo the chosen shape is played, raised by the capo.
+      const shape = shapeName(chord.name, sheet.capo, sheet.keySignature);
+      const voicing = options.voicingState?.[shape] ?? chord.voicingIndex ?? 0;
+      const capo = sheet.capo ?? 0;
+      const midi = chordMidi(shape, voicing, options.customVoicings?.[shape]).map((m) => m + capo);
       for (let b = 0; b < chord.beats && beatInMeasure < perBar; b++) {
         const time = beatTime(k + beatInMeasure) - t0;
         // A tie piece continues the chord from the previous bar: no new strum accent or bass note.

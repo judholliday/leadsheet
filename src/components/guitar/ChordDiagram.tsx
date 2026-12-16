@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { FretboardDiagram } from './FretboardDiagram';
 import { DIAGRAM_SIZES, type DiagramSize } from './diagramSizes';
 import { getVoicings, useVoicingStore } from '../../store/voicingStore';
@@ -9,6 +9,8 @@ interface ChordDiagramProps {
   showTitle?: boolean;
   /** Show voicing arrows and allow clicking to edit the tab. */
   interactive?: boolean;
+  /** Shown instead of the chord name (e.g. the real chord when this is a capo shape). */
+  title?: ReactNode;
 }
 
 /**
@@ -20,6 +22,7 @@ export function ChordDiagram({
   size = 'medium',
   showTitle = true,
   interactive = true,
+  title,
 }: ChordDiagramProps) {
   const customForChord = useVoicingStore((s) => s.custom[chordName]);
   const selectedIndex = useVoicingStore((s) => s.selected[chordName] ?? 0);
@@ -48,7 +51,7 @@ export function ChordDiagram({
     <div className="flex flex-col items-center">
       {showTitle && (
         <div className="font-bold text-sm mb-1 flex items-center gap-1">
-          {chordName}
+          {title ?? chordName}
           {voicing?.customIndex != null && (
             <span className="text-[10px] font-normal px-1 rounded bg-amber-100 text-amber-800">
               custom

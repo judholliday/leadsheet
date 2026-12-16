@@ -43,3 +43,13 @@ describe('transpose', () => {
     expect(out.measures[0].chords[1].tie).toBe(true);
   });
 });
+
+describe('capo shapes', () => {
+  it('gives the shape to play with a capo', async () => {
+    const { shapeName } = await import('../transpose');
+    expect(shapeName('Bb', 3, 'Bb')).toBe('G');
+    expect(shapeName('Ebmaj7', 3, 'Bb')).toBe('Cmaj7');
+    expect(shapeName('F/A', 1, 'F')).toBe('E/G#');
+    expect(shapeName('C', undefined, 'C')).toBe('C');
+  });
+});

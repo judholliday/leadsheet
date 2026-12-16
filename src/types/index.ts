@@ -41,6 +41,8 @@ export interface LeadSheet {
   timeSignature: TimeSignature;
   /** Playback tempo in beats per minute. Older saved sheets may not have one. */
   tempo?: number;
+  /** Capo fret for guitar shapes (1–11); the chords themselves are the real ones. */
+  capo?: number;
   measures: Measure[];
 }
 

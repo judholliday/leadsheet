@@ -120,7 +120,7 @@ function App() {
           {/* Lead sheet staff notation */}
           <div className="flex-1 overflow-auto p-3 sm:p-6">
             <Staff leadSheet={leadSheet} />
-            <ChordLegend measures={leadSheet.measures} />
+            <ChordLegend measures={leadSheet.measures} keySignature={leadSheet.keySignature} capo={leadSheet.capo} />
           </div>
         </div>
 

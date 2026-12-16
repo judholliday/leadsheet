@@ -62,6 +62,15 @@ export function semitonesBetween(from: string, to: string): number {
   return up > 6 ? up - 12 : up;
 }
 
+/**
+ * The guitar shape to play for a chord with a capo on `capo`: the chord moved
+ * down by the capo, spelled for the key the shapes are in.
+ */
+export function shapeName(name: string, capo: number | undefined, key: string): string {
+  if (!capo) return name;
+  return transposeChord(name, -capo, transposeKey(key, -capo));
+}
+
 export function transposeSheet(sheet: LeadSheet, semitones: number, targetKey?: string): LeadSheet {
   const key = targetKey ?? transposeKey(sheet.keySignature, semitones);
   return {

@@ -63,3 +63,13 @@ describe('chordMidi', () => {
     expect(chordMidi('Xq7')).toEqual([]);
   });
 });
+
+describe('capo', () => {
+  it('plays the capo shape raised by the capo, so it sounds the real chord', async () => {
+    const { buildSchedule, chordMidi } = await import('../schedule');
+    const bar = { id: 'b', chords: [{ id: 'c', name: 'Bb', beats: 1, voicingIndex: 0 }] };
+    const sheet = { title: '', keySignature: 'Bb', timeSignature: { beats: 1, noteValue: 4 }, measures: [bar], capo: 3 };
+    const notes = buildSchedule(sheet, { tempo: 60 }).notes.map((n) => n.midi);
+    expect(notes).toEqual(chordMidi('G').map((m) => m + 3));
+  });
+});

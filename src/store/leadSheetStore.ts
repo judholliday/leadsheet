@@ -22,6 +22,8 @@ interface LeadSheetState {
   setKeySignature: (key: string) => void;
   /** Move every chord and the key by semitones; with a key, move to that key. */
   transpose: (semitones: number, targetKey?: string) => void;
+  /** 0 for no capo. */
+  setCapo: (capo: number) => void;
   setTimeSignature: (timeSignature: TimeSignature) => void;
   setTempo: (tempo: number) => void;
   /** Add chords after the last chord of the sheet. */
@@ -91,6 +93,13 @@ export const useLeadSheetStore = create<LeadSheetState>((set) => ({
       // The staff can only draw these keys; anything else would break the page.
       KEY_SIGNATURES.includes(keySignature) ? { leadSheet: { ...state.leadSheet, keySignature } } : state
     ),
+
+  setCapo: (capo) =>
+    set((state) => {
+      const { capo: _old, ...rest } = state.leadSheet;
+      void _old;
+      return { leadSheet: capo >= 1 && capo <= 11 ? { ...rest, capo } : rest };
+    }),
 
   transpose: (semitones, targetKey) =>
     set((state) => {
