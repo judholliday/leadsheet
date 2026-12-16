@@ -11,6 +11,7 @@ import {
 import { sanitizeLeadSheet } from '../lib/sheet/validate';
 import { withForm } from '../lib/sheet/form';
 import { KEY_SIGNATURES } from '../lib/chordParser';
+import { transposeSheet } from '../lib/sheet/transpose';
 
 interface LeadSheetState {
   leadSheet: LeadSheet;
@@ -19,6 +20,8 @@ interface LeadSheetState {
   // Actions
   setTitle: (title: string) => void;
   setKeySignature: (key: string) => void;
+  /** Move every chord and the key by semitones; with a key, move to that key. */
+  transpose: (semitones: number, targetKey?: string) => void;
   setTimeSignature: (timeSignature: TimeSignature) => void;
   setTempo: (tempo: number) => void;
   /** Add chords after the last chord of the sheet. */
@@ -83,6 +86,13 @@ export const useLeadSheetStore = create<LeadSheetState>((set) => ({
       // The staff can only draw these keys; anything else would break the page.
       KEY_SIGNATURES.includes(keySignature) ? { leadSheet: { ...state.leadSheet, keySignature } } : state
     ),
+
+  transpose: (semitones, targetKey) =>
+    set((state) => {
+      if (semitones === 0 && (!targetKey || targetKey === state.leadSheet.keySignature)) return state;
+      if (targetKey && !KEY_SIGNATURES.includes(targetKey)) return state;
+      return { leadSheet: transposeSheet(state.leadSheet, semitones, targetKey) };
+    }),
 
   setTimeSignature: (timeSignature) =>
     set((state) => {

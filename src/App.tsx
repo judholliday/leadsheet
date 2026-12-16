@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, lazy, Suspense } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Header } from './components/layout';
 import { UndoRedo } from './components/layout/UndoRedo';
+import { TransposeMenu } from './components/layout/TransposeMenu';
 import { ChordInput } from './components/leadsheet';
 import { VoiceInput, TranscriptDisplay } from './components/voice';
 import { TabEditor } from './components/guitar';
@@ -68,6 +69,8 @@ function App() {
 
           <UndoRedo />
 
+          <TransposeMenu />
+
           <div className="hidden sm:block w-px h-6 bg-gray-300 mx-2" />
 
           <button
@@ -125,8 +128,8 @@ function App() {
 
           {/* Lead sheet staff notation */}
           <div className="flex-1 overflow-auto p-3 sm:p-6">
-            <ChordLegend measures={leadSheet.measures} />
             <Staff leadSheet={leadSheet} />
+            <ChordLegend measures={leadSheet.measures} />
           </div>
         </div>
 
