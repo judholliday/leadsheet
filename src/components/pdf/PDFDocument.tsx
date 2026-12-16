@@ -15,7 +15,8 @@ import {
 import type { LeadSheet, Measure as MeasureType } from '../../types';
 import type { ChordPosition } from '../../lib/guitar';
 import { diagramFretCount } from '../../lib/guitar/tab';
-import { G_CLEF_PATH, clefTransform, keySignaturePaths, keySignatureSpaces, slashPoints } from '../../lib/sheet/engraving';
+import { G_CLEF_PATH, clefTransform, keySignaturePaths, keySignatureSpaces, repeatSign, slashPoints } from '../../lib/sheet/engraving';
+import { endingSpan } from '../../lib/sheet/form';
 import { fitLabel, layoutStaff, staggered, type BarPlace } from '../../lib/sheet/staffLayout';
 
 const styles = StyleSheet.create({
@@ -149,9 +150,17 @@ function PDFStaffNotation({ leadSheet }: { leadSheet: LeadSheet }) {
   );
 }
 
+/** Extra height above a line for ending brackets and for section labels, if it has any. */
+const ENDING_ROOM = 11;
+const SECTION_ROOM = 13;
+
 function PDFStaffLine({ bars, leadSheet }: { bars: BarPlace[]; leadSheet: LeadSheet }) {
   const space = STAFF.SPACE;
-  const top = STAFF.TOP;
+  const measures = leadSheet.measures;
+  const hasEnding = bars.some((b) => measures[b.index].ending);
+  const hasSection = bars.some((b) => measures[b.index].section);
+  const formRoom = (hasEnding ? ENDING_ROOM : 0) + (hasSection ? SECTION_ROOM : 0);
+  const top = STAFF.TOP + formRoom;
   const bottom = top + 4 * space;
   const last = bars[bars.length - 1];
   const end = last.x + last.width;
@@ -160,7 +169,7 @@ function PDFStaffLine({ bars, leadSheet }: { bars: BarPlace[]; leadSheet: LeadSh
   const timeX = keyX + keySignatureSpaces(leadSheet.keySignature) * space + 0.5 * space;
 
   return (
-    <Svg height={STAFF.HEIGHT} width={STAFF.WIDTH + 2}>
+    <Svg height={STAFF.HEIGHT + formRoom} width={STAFF.WIDTH + 2}>
       {[0, 1, 2, 3, 4].map((i) => (
         <Line key={i} x1={0} y1={top + i * space} x2={end} y2={top + i * space} stroke="#000" strokeWidth={0.5} />
       ))}
@@ -189,9 +198,12 @@ function PDFStaffLine({ bars, leadSheet }: { bars: BarPlace[]; leadSheet: LeadSh
           fitLabel(c.chord, c.room + (c.isLast ? 10 : -3), [11, 10, 9, 8], CHAR_WIDTH)
         );
         const lift = staggered(labels);
+        const measure = measures[bar.index];
         return (
           <G key={bar.index}>
-            {bar.isLast ? (
+            {measure.repeatEnd ? (
+              <PDFRepeatSign kind="end" x={right} top={top} />
+            ) : bar.isLast ? (
               <>
                 <Line x1={right - 3} y1={top} x2={right - 3} y2={bottom} stroke="#000" strokeWidth={0.5} />
                 <Line x1={right} y1={top} x2={right} y2={bottom} stroke="#000" strokeWidth={1.5} />
@@ -216,7 +228,82 @@ function PDFStaffLine({ bars, leadSheet }: { bars: BarPlace[]; leadSheet: LeadSh
           </G>
         );
       })}
+      {bars.map((bar) => (
+        <PDFBarForm key={`form-${bar.index}`} bar={bar} measures={measures} top={top} hasEnding={hasEnding} />
+      ))}
     </Svg>
+  );
+}
+
+function PDFRepeatSign({ kind, x, top }: { kind: 'start' | 'end'; x: number; top: number }) {
+  const sign = repeatSign(kind, x, top, STAFF.SPACE);
+  const bottom = top + 4 * STAFF.SPACE;
+  return (
+    <>
+      <Line x1={sign.thick} y1={top} x2={sign.thick} y2={bottom} stroke="#000" strokeWidth={sign.thickWidth} />
+      <Line x1={sign.thin} y1={top} x2={sign.thin} y2={bottom} stroke="#000" strokeWidth={0.5} />
+      {sign.dots.map((d, i) => (
+        <Circle key={i} cx={d.cx} cy={d.cy} r={sign.dotRadius} fill="#000" />
+      ))}
+    </>
+  );
+}
+
+/** A bar's repeat start, ending bracket, section label and repeat count. */
+function PDFBarForm({
+  bar,
+  measures,
+  top,
+  hasEnding,
+}: {
+  bar: BarPlace;
+  measures: MeasureType[];
+  top: number;
+  /** The line has ending brackets, so section labels go above them. */
+  hasEnding: boolean;
+}) {
+  const measure = measures[bar.index];
+  const span = endingSpan(measures, bar.index);
+  const right = bar.x + bar.width;
+  const bottom = top + 4 * STAFF.SPACE;
+  const bracketY = top - 19;
+  const x1 = bar.startX + (span?.start ? 2 : 0);
+  const x2 = right - (span?.closed ? 3 : 0);
+  const sectionBaseline = top - 21 - (hasEnding ? 10 : 0);
+  const sectionX = bar.isLineStart ? 0 : bar.startX - 2;
+  return (
+    <>
+      {measure.repeatStart && <PDFRepeatSign kind="start" x={bar.startX} top={top} />}
+      {span && <Line x1={x1} y1={bracketY} x2={x2} y2={bracketY} stroke="#000" strokeWidth={0.8} />}
+      {span?.start && <Line x1={x1} y1={bracketY} x2={x1} y2={bracketY + 4} stroke="#000" strokeWidth={0.8} />}
+      {span?.closed && <Line x1={x2} y1={bracketY} x2={x2} y2={bracketY + 4} stroke="#000" strokeWidth={0.8} />}
+      {span?.start && (
+        <Text x={x1 + 3} y={bracketY - 2} style={{ fontSize: 8, fontWeight: 'bold' }}>
+          {`${measure.ending}.`}
+        </Text>
+      )}
+      {measure.section && (
+        <>
+          <Rect
+            x={sectionX}
+            y={sectionBaseline - 9}
+            width={measure.section.length * 5.8 + 6}
+            height={12}
+            stroke="#000"
+            strokeWidth={0.9}
+            fill="#fff"
+          />
+          <Text x={sectionX + 3} y={sectionBaseline} style={{ fontSize: 9, fontWeight: 'bold' }}>
+            {measure.section}
+          </Text>
+        </>
+      )}
+      {(measure.repeatEnd ?? 0) > 2 && (
+        <Text x={right - 14} y={bottom + 9} style={{ fontSize: 8, fontWeight: 'bold' }}>
+          {`x${measure.repeatEnd}`}
+        </Text>
+      )}
+    </>
   );
 }
 

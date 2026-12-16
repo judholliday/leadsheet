@@ -6,7 +6,7 @@
  * chords. Typing in the title or tempo box is grouped into one step.
  */
 import { create } from 'zustand';
-import type { LeadSheet } from '../types';
+import type { LeadSheet, Measure } from '../types';
 import { useLeadSheetStore } from './leadSheetStore';
 
 const LIMIT = 100;
@@ -21,16 +21,41 @@ interface HistoryState {
   clear: () => void;
 }
 
-/** 'title' or 'tempo' when only that field changed, so typing can be grouped. */
+/**
+ * 'title', 'tempo' or 'section:<bar id>' when only that field changed, so
+ * typing can be grouped.
+ */
 function changedField(prev: LeadSheet, next: LeadSheet): string | null {
-  const same =
-    prev.measures === next.measures &&
-    prev.keySignature === next.keySignature &&
-    prev.timeSignature === next.timeSignature;
-  if (!same) return null;
+  if (prev.keySignature !== next.keySignature || prev.timeSignature !== next.timeSignature) return null;
+  if (prev.measures !== next.measures) {
+    if (prev.title !== next.title || prev.tempo !== next.tempo) return null;
+    return changedSection(prev.measures, next.measures);
+  }
   if (prev.title !== next.title && prev.tempo === next.tempo) return 'title';
   if (prev.tempo !== next.tempo && prev.title === next.title) return 'tempo';
   return null;
+}
+
+/** The bar whose section label alone changed, if that's the only change. */
+function changedSection(prev: Measure[], next: Measure[]): string | null {
+  if (prev.length !== next.length) return null;
+  let field: string | null = null;
+  for (let i = 0; i < prev.length; i++) {
+    const a = prev[i];
+    const b = next[i];
+    if (a === b) continue;
+    const onlySection =
+      field === null &&
+      a.id === b.id &&
+      a.chords === b.chords &&
+      a.section !== b.section &&
+      a.repeatStart === b.repeatStart &&
+      a.repeatEnd === b.repeatEnd &&
+      a.ending === b.ending;
+    if (!onlySection) return null;
+    field = `section:${a.id}`;
+  }
+  return field;
 }
 
 let applying = false;

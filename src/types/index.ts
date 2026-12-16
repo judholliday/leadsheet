@@ -12,7 +12,25 @@ export interface ChordEntry {
   tie?: boolean;
 }
 
-export interface Measure {
+/**
+ * Song-form markings on a bar. They belong to the bar's position, so they stay
+ * put when chords move between bars.
+ */
+export interface MeasureForm {
+  /** Section label (rehearsal mark) shown above the bar, e.g. "Verse" or "A". */
+  section?: string;
+  /** A repeat starts at the beginning of this bar (|:). */
+  repeatStart?: boolean;
+  /**
+   * A repeat ends at the end of this bar (:|): the passage back to the repeat
+   * start is played this many times in all (2 or more).
+   */
+  repeatEnd?: number;
+  /** The bar is under a numbered ending (volta): played only on that pass. */
+  ending?: number;
+}
+
+export interface Measure extends MeasureForm {
   id: string;
   chords: ChordEntry[];
 }

@@ -4,6 +4,7 @@
  */
 import type { LeadSheet } from '../../types';
 import { getChordPositions, rankVoicings, type ChordPosition } from '../guitar';
+import { playOrder } from '../sheet/form';
 
 export interface NoteEvent {
   time: number;
@@ -74,7 +75,14 @@ export function buildSchedule(sheet: LeadSheet, options: ScheduleOptions): Sched
   const perBar = sheet.timeSignature.beats;
   let k = 0;
 
-  sheet.measures.forEach((measure, measureIndex) => {
+  // Bars in the order they're played, following repeats and endings.
+  let previous = -1;
+  for (const measureIndex of playOrder(sheet.measures)) {
+    const measure = sheet.measures[measureIndex];
+    // After a jump (back to a repeat, or past an ending) a tie piece has
+    // nothing to continue, so it's played as a new chord.
+    const continues = previous === measureIndex - 1;
+    previous = measureIndex;
     let beatInMeasure = 0;
     for (const chord of measure.chords) {
       const voicing = options.voicingState?.[chord.name] ?? chord.voicingIndex ?? 0;
@@ -82,7 +90,7 @@ export function buildSchedule(sheet: LeadSheet, options: ScheduleOptions): Sched
       for (let b = 0; b < chord.beats && beatInMeasure < perBar; b++) {
         const time = beatTime(k + beatInMeasure) - t0;
         // A tie piece continues the chord from the previous bar: no new strum accent or bass note.
-        const isChange = b === 0 && !chord.tie;
+        const isChange = b === 0 && (!chord.tie || (!continues && beatInMeasure === 0));
         const isDownbeat = beatInMeasure === 0;
         if (midi.length && (options.pattern !== 'chord' || isChange)) {
           // Downstrum: low to high, ~12ms apart; accents on changes and downbeats.
@@ -101,7 +109,7 @@ export function buildSchedule(sheet: LeadSheet, options: ScheduleOptions): Sched
       beats.push({ time, measureIndex, beatInMeasure: b });
     }
     k += perBar;
-  });
+  }
 
   const offset = options.offset ?? 0;
   const shift = <T extends { time: number }>(arr: T[]) =>

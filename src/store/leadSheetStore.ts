@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { LeadSheet, ChordEntry, TimeSignature } from '../types';
+import type { LeadSheet, ChordEntry, MeasureForm, TimeSignature } from '../types';
 import {
   appendChords,
   createEmptyMeasure,
@@ -9,6 +9,7 @@ import {
   updateChordInSheet,
 } from '../lib/sheet/layout';
 import { sanitizeLeadSheet } from '../lib/sheet/validate';
+import { withForm } from '../lib/sheet/form';
 import { KEY_SIGNATURES } from '../lib/chordParser';
 
 interface LeadSheetState {
@@ -31,6 +32,8 @@ interface LeadSheetState {
   removeChord: (measureIndex: number, chordId: string) => void;
   addMeasure: () => void;
   removeMeasure: (measureIndex: number) => void;
+  /** Set or clear a bar's section label, repeat signs or ending. */
+  setMeasureForm: (measureIndex: number, updates: Partial<MeasureForm>) => void;
   setCurrentMeasureIndex: (index: number) => void;
   setIsRecording: (isRecording: boolean) => void;
   setTranscript: (transcript: string) => void;
@@ -149,6 +152,15 @@ export const useLeadSheetStore = create<LeadSheetState>((set) => ({
         leadSheet: { ...state.leadSheet, measures },
         currentMeasureIndex: newCurrentIndex,
       };
+    }),
+
+  setMeasureForm: (measureIndex, updates) =>
+    set((state) => {
+      const measure = state.leadSheet.measures[measureIndex];
+      if (!measure) return state;
+      const measures = [...state.leadSheet.measures];
+      measures[measureIndex] = withForm(measure, updates);
+      return { leadSheet: { ...state.leadSheet, measures } };
     }),
 
   setCurrentMeasureIndex: (index) =>

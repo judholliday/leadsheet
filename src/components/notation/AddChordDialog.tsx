@@ -10,9 +10,11 @@ interface AddChordDialogProps {
   position: { x: number; y: number };
   /** Empty beats left in the bar. */
   freeBeats: number;
+  /** More controls for the bar, shown under the chord entry. */
+  children?: React.ReactNode;
 }
 
-export function AddChordDialog({ measureIndex, onAdd, onClose, position, freeBeats }: AddChordDialogProps) {
+export function AddChordDialog({ measureIndex, onAdd, onClose, position, freeBeats, children }: AddChordDialogProps) {
   const [input, setInput] = useState('');
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -44,7 +46,7 @@ export function AddChordDialog({ measureIndex, onAdd, onClose, position, freeBea
         minWidth: '250px',
       }}
     >
-      <form onSubmit={handleSubmit} className="flex flex-col gap-2">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-2 mb-2">
         <label className="text-xs font-semibold text-gray-600">
           Add chord to bar {measureIndex + 1}:
         </label>
@@ -85,6 +87,7 @@ export function AddChordDialog({ measureIndex, onAdd, onClose, position, freeBea
           </button>
         </div>
       </form>
+      {children}
     </div>
   );
 }

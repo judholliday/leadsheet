@@ -75,3 +75,28 @@ describe('undo and redo', () => {
     expect(history().past).toHaveLength(0);
   });
 });
+
+describe('undo for song form', () => {
+  beforeEach(() => {
+    sheet().resetLeadSheet();
+    history().clear();
+  });
+
+  it('typing a section label is one undo step, other form changes are one each', () => {
+    vi.useFakeTimers();
+    sheet().setMeasureForm(0, { section: 'V' });
+    vi.advanceTimersByTime(100);
+    sheet().setMeasureForm(0, { section: 'Ve' });
+    vi.advanceTimersByTime(100);
+    sheet().setMeasureForm(0, { section: 'Verse' });
+    sheet().setMeasureForm(0, { repeatStart: true });
+    vi.useRealTimers();
+
+    expect(sheet().leadSheet.measures[0]).toMatchObject({ section: 'Verse', repeatStart: true });
+    history().undo();
+    expect(sheet().leadSheet.measures[0].repeatStart).toBeUndefined();
+    expect(sheet().leadSheet.measures[0].section).toBe('Verse');
+    history().undo();
+    expect(sheet().leadSheet.measures[0].section).toBeUndefined();
+  });
+});

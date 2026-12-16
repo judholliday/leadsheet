@@ -66,3 +66,33 @@ export function slashPoints(cx: number, staffTop: number, space: number): string
     .map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`)
     .join(' ');
 }
+
+export interface RepeatSign {
+  /** x of the thick and the thin line. */
+  thick: number;
+  thin: number;
+  /** Centres of the two dots. */
+  dots: { cx: number; cy: number }[];
+  /** Dot radius and thick line width. */
+  dotRadius: number;
+  thickWidth: number;
+}
+
+/**
+ * A repeat sign on a barline at `x`: thick line, thin line and two dots, facing
+ * into the repeated passage (|: at a start, :| at an end).
+ */
+export function repeatSign(kind: 'start' | 'end', x: number, staffTop: number, space: number): RepeatSign {
+  const dir = kind === 'start' ? 1 : -1;
+  const thickWidth = 0.4 * space;
+  const thick = x + (dir * thickWidth) / 2;
+  const thin = x + dir * 0.75 * space;
+  const dotX = x + dir * 1.15 * space;
+  return {
+    thick,
+    thin,
+    dots: [1.5, 2.5].map((line) => ({ cx: dotX, cy: staffTop + line * space })),
+    dotRadius: 0.2 * space,
+    thickWidth,
+  };
+}

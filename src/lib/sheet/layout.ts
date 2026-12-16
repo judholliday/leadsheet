@@ -8,6 +8,7 @@
  * shortening a chord doesn't pull later chords into earlier bars.
  */
 import type { ChordEntry, Measure } from '../../types';
+import { formOf } from './form';
 
 export type TimelineItem =
   | { kind: 'chord'; chord: ChordEntry } // chord.beats is the full length, ties included
@@ -48,7 +49,8 @@ export function toTimeline(measures: Measure[], beatsPerBar: number): TimelineIt
 /**
  * Cut a timeline into bars. Trailing gaps are dropped; the result ends with an
  * empty bar when the last bar is full (somewhere to add the next chord), and
- * has at least `minBars` bars. Bar ids are reused from `previous` by position.
+ * has at least `minBars` bars. Bar ids and form markings (sections, repeats,
+ * endings) are kept from `previous` by position.
  */
 export function layoutTimeline(
   items: TimelineItem[],
@@ -85,17 +87,39 @@ export function layoutTimeline(
   if (trimmed.length && room === 0) chordsPerBar.push([]);
   while (chordsPerBar.length < minBars) chordsPerBar.push([]);
 
-  return chordsPerBar.map((chords, i) => ({ id: previous[i]?.id ?? generateId(), chords }));
+  return chordsPerBar.map((chords, i) => ({ ...formOf(previous[i]), id: previous[i]?.id ?? generateId(), chords }));
 }
 
 /** Re-cut bars (e.g. for a new time signature, or to repair overfull bars). */
 export function relayout(measures: Measure[], fromBeatsPerBar: number, toBeatsPerBar: number, keepBarCount = false): Measure[] {
-  return layoutTimeline(
+  const bars = layoutTimeline(
     toTimeline(measures, fromBeatsPerBar),
     toBeatsPerBar,
     keepBarCount ? measures.length : 1,
     measures
   );
+  return fromBeatsPerBar === toBeatsPerBar ? bars : moveFormToNewBars(measures, bars, fromBeatsPerBar, toBeatsPerBar);
+}
+
+/**
+ * With a new bar length, put each bar's form markings on the new bar that
+ * starts nearest the same beat, so a section label stays with its music.
+ */
+function moveFormToNewBars(old: Measure[], bars: Measure[], fromBeatsPerBar: number, toBeatsPerBar: number): Measure[] {
+  const result = bars.map((bar) => ({ id: bar.id, chords: bar.chords }) as Measure);
+  const last = result.length - 1;
+  old.forEach((bar, i) => {
+    const { repeatEnd, ...form } = formOf(bar);
+    if (Object.keys(form).length) {
+      Object.assign(result[Math.min(last, Math.round((i * fromBeatsPerBar) / toBeatsPerBar))], form);
+    }
+    // A repeat end belongs to the end of the bar.
+    if (repeatEnd) {
+      const target = Math.max(0, Math.min(last, Math.round(((i + 1) * fromBeatsPerBar) / toBeatsPerBar) - 1));
+      result[target].repeatEnd = repeatEnd;
+    }
+  });
+  return result;
 }
 
 /** Add chords after the last chord of the sheet. */

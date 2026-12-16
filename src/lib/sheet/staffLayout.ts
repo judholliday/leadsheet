@@ -29,6 +29,8 @@ export interface BarPlace {
   column: number;
   x: number;
   width: number;
+  /** The bar's opening barline: after the clef, key and time on a line's first bar. */
+  startX: number;
   /** Where the beats start (after the clef, key and time on a line's first bar). */
   contentX: number;
   beatWidth: number;
@@ -44,6 +46,8 @@ export interface BarPlace {
 const CLEF = 3.4;
 const TIME = 2.4;
 const PAD = 0.7;
+/** Extra room, in staff spaces, for a repeat sign at either end of a bar. */
+const REPEAT = 1.1;
 
 export function headerWidth(keySignature: string, space: number): number {
   return (CLEF + keySignatureSpaces(keySignature) + PAD + TIME) * space;
@@ -65,14 +69,18 @@ export function layoutStaff(
   const header = headerWidth(keySignature, space);
   const barWidth = (width - header) / barsPerLine;
   const pad = 0.6 * space;
-  const beatWidth = (barWidth - 2 * pad) / beatsPerBar;
 
   return measures.map((measure, index) => {
     const line = Math.floor(index / barsPerLine);
     const column = index % barsPerLine;
     const isLineStart = column === 0;
     const x = isLineStart ? 0 : header + column * barWidth;
-    const contentX = (isLineStart ? header : x) + pad;
+    const startX = isLineStart ? header : x;
+    // Repeat signs take some of the bar, so the beats move in to make room.
+    const left = measure.repeatStart ? REPEAT * space : 0;
+    const right = measure.repeatEnd ? REPEAT * space : 0;
+    const contentX = startX + pad + left;
+    const beatWidth = (barWidth - 2 * pad - left - right) / beatsPerBar;
 
     let beat = 0;
     const slashX: number[] = [];
@@ -96,6 +104,7 @@ export function layoutStaff(
       column,
       x,
       width: isLineStart ? header + barWidth : barWidth,
+      startX,
       contentX,
       beatWidth,
       slashX,

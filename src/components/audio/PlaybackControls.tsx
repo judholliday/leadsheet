@@ -3,6 +3,7 @@ import { useLeadSheetStore, DEFAULT_TEMPO } from '../../store/leadSheetStore';
 import { useAudioStore } from '../../store/audioStore';
 import { player } from '../../lib/audio/player';
 import { useVoicingStore } from '../../store/voicingStore';
+import { hasRepeats } from '../../lib/sheet/form';
 
 export function PlaybackControls() {
   const { selected: voicingState, custom: customVoicings } = useVoicingStore();
@@ -12,8 +13,10 @@ export function PlaybackControls() {
 
   const tempo = leadSheet.tempo ?? DEFAULT_TEMPO;
   const hasChords = leadSheet.measures.some((m) => m.chords.length > 0);
-  // The recording only lines up while the sheet keeps the same bar length.
-  const recordingUsable = !!source && source.beatsPerBar === leadSheet.timeSignature.beats;
+  // The recording only lines up while the sheet keeps the same bar length and is played straight through.
+  const barLengthChanged = !!source && source.beatsPerBar !== leadSheet.timeSignature.beats;
+  const repeats = hasRepeats(leadSheet.measures);
+  const recordingUsable = !!source && !barLengthChanged && !repeats;
   const useRecording = recordingUsable && withRecording;
 
   const [error, setError] = useState<string | null>(null);
@@ -83,7 +86,13 @@ export function PlaybackControls() {
       {source && (
         <label
           className="flex items-center gap-1 text-gray-600"
-          title={recordingUsable ? source.name : 'The time signature was changed, so the recording no longer lines up'}
+          title={
+            recordingUsable
+              ? source.name
+              : barLengthChanged
+                ? 'The time signature was changed, so the recording no longer lines up'
+                : 'The sheet has repeats or endings, so the recording no longer lines up'
+          }
         >
           <input
             type="checkbox"

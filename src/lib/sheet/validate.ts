@@ -6,6 +6,7 @@
 import type { ChordEntry, LeadSheet, Measure } from '../../types';
 import { KEY_SIGNATURES } from '../chordParser';
 import { generateId, relayout } from './layout';
+import { sanitizeForm } from './form';
 
 const TIME_SIGNATURES = ['2/4', '3/4', '4/4', '6/8'];
 
@@ -35,7 +36,7 @@ export function sanitizeLeadSheet(data: unknown): LeadSheet | null {
         ...(c.tie === true ? { tie: true } : {}),
       });
     }
-    measures.push({ id: typeof m.id === 'string' ? m.id : generateId(), chords });
+    measures.push({ ...sanitizeForm(m), id: typeof m.id === 'string' ? m.id : generateId(), chords });
   }
   if (measures.length === 0) measures.push({ id: generateId(), chords: [] });
 

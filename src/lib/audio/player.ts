@@ -58,14 +58,14 @@ export class Player {
     if (token !== this.playToken) return;
     this.onPosition = options.onPosition;
 
-    const perBar = sheet.timeSignature.beats;
-    const fromBeat = (options.fromMeasure ?? 0) * perBar;
     const original = options.original;
     const beatTimes = original?.beatTimes;
 
     // Seconds from the sheet's first beat to where playback starts.
     const full = buildSchedule(sheet, { tempo: options.tempo, voicingState: options.voicingState, customVoicings: options.customVoicings, beatTimes, bass: true });
-    const offset = full.beats[fromBeat]?.time ?? 0;
+    // The first time that bar is played (bars can repeat).
+    const fromMeasure = options.fromMeasure ?? 0;
+    const offset = full.beats.find((b) => b.measureIndex === fromMeasure)?.time ?? 0;
     const schedule = buildSchedule(sheet, {
       tempo: options.tempo,
       voicingState: options.voicingState,

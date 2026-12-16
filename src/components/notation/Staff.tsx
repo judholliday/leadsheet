@@ -1,11 +1,13 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { ChordEntry, LeadSheet } from '../../types';
+import type { ChordEntry, LeadSheet, Measure } from '../../types';
 import { ChordEditor } from './ChordEditor';
 import { AddChordDialog } from './AddChordDialog';
+import { BarFormControls } from './BarFormControls';
 import { useLeadSheetStore } from '../../store/leadSheetStore';
 import { useAudioStore } from '../../store/audioStore';
 import { fullChordBeats } from '../../lib/sheet/layout';
-import { G_CLEF_PATH, clefTransform, keySignaturePaths, keySignatureSpaces, slashPoints } from '../../lib/sheet/engraving';
+import { G_CLEF_PATH, clefTransform, keySignaturePaths, keySignatureSpaces, repeatSign, slashPoints } from '../../lib/sheet/engraving';
+import { endingSpan } from '../../lib/sheet/form';
 import { barsPerLineFor, fitLabel, layoutStaff, staggered, type BarPlace } from '../../lib/sheet/staffLayout';
 
 const SPACE = 9; // px between staff lines
@@ -40,7 +42,19 @@ function useWidth<T extends HTMLElement>(fallback: number) {
   return [ref, width] as const;
 }
 
-const staffTop = (line: number) => TOP + line * LINE_HEIGHT;
+/** Extra room above every staff for ending brackets and section labels, when the sheet has any. */
+const ENDING_ROOM = 20;
+const SECTION_ROOM = 26;
+
+type StaffTop = (line: number) => number;
+
+/** Where each line's top staff line goes, leaving room for the sheet's song-form markings. */
+function staffTops(measures: Measure[]) {
+  const endingRoom = measures.some((m) => m.ending) ? ENDING_ROOM : 0;
+  const formRoom = endingRoom + (measures.some((m) => m.section) ? SECTION_ROOM : 0);
+  const staffTop: StaffTop = (line) => TOP + formRoom + line * (LINE_HEIGHT + formRoom);
+  return { staffTop, endingRoom, formRoom };
+}
 
 /** The lead sheet as a treble staff with beat slashes and clickable chord names. */
 export function Staff({ leadSheet }: { leadSheet: LeadSheet }) {
@@ -49,6 +63,7 @@ export function Staff({ leadSheet }: { leadSheet: LeadSheet }) {
   const updateChord = useLeadSheetStore((s) => s.updateChord);
   const removeChord = useLeadSheetStore((s) => s.removeChord);
   const insertChord = useLeadSheetStore((s) => s.insertChord);
+  const setMeasureForm = useLeadSheetStore((s) => s.setMeasureForm);
 
   const { measures, keySignature, timeSignature } = leadSheet;
   const width = Math.min(available, 900) - 2;
@@ -56,16 +71,18 @@ export function Staff({ leadSheet }: { leadSheet: LeadSheet }) {
     const barsPerLine = barsPerLineFor(width, timeSignature.beats, keySignature, SPACE);
     return layoutStaff(measures, timeSignature.beats, keySignature, { width, space: SPACE, barsPerLine });
   }, [measures, timeSignature.beats, keySignature, width]);
+  const { staffTop, endingRoom } = useMemo(() => staffTops(measures), [measures]);
   const lines = bars.length ? bars[bars.length - 1].line + 1 : 0;
-  const height = TOP + (lines - 1) * LINE_HEIGHT + STAFF_HEIGHT + 30;
+  const height = staffTop(lines - 1) + STAFF_HEIGHT + 30;
 
   const open = (p: Popover) =>
     setPopover({ ...p, x: Math.max(0, Math.min(p.x, width - POPOVER_WIDTH)) });
 
   return (
     <div ref={ref} className="relative w-full">
-      <StaffDrawing bars={bars} leadSheet={leadSheet} width={width} height={height} />
-      <PlayHead bars={bars} />
+      <StaffDrawing bars={bars} leadSheet={leadSheet} width={width} height={height} staffTop={staffTop} />
+      <FormLabels bars={bars} measures={measures} staffTop={staffTop} endingRoom={endingRoom} />
+      <PlayHead bars={bars} staffTop={staffTop} />
 
       {/* Click a bar to add a chord to it */}
       {bars.map((bar) => (
@@ -79,8 +96,8 @@ export function Staff({ leadSheet }: { leadSheet: LeadSheet }) {
             width: bar.x + bar.width - bar.contentX + 4,
             height: STAFF_HEIGHT + 12,
           }}
-          title="Click to add a chord"
-          aria-label={`Bar ${bar.index + 1}: add a chord`}
+          title="Click to add a chord, or to mark a section, repeat or ending"
+          aria-label={`Bar ${bar.index + 1}: add a chord or mark the song form`}
         />
       ))}
 
@@ -88,6 +105,7 @@ export function Staff({ leadSheet }: { leadSheet: LeadSheet }) {
         <ChordLabels
           key={measures[bar.index].id}
           bar={bar}
+          staffTop={staffTop}
           onEdit={(chord, x) =>
             open({ kind: 'edit', measureIndex: bar.index, chord, x, y: staffTop(bar.line) + 4 })
           }
@@ -116,7 +134,15 @@ export function Staff({ leadSheet }: { leadSheet: LeadSheet }) {
             timeSignature.beats -
               (measures[popover.measureIndex]?.chords ?? []).reduce((sum, c) => sum + c.beats, 0)
           )}
-        />
+        >
+          {measures[popover.measureIndex] && (
+            <BarFormControls
+              key={measures[popover.measureIndex].id}
+              measure={measures[popover.measureIndex]}
+              onChange={(updates) => setMeasureForm(popover.measureIndex, updates)}
+            />
+          )}
+        </AddChordDialog>
       )}
     </div>
   );
@@ -128,11 +154,13 @@ const StaffDrawing = memo(function StaffDrawing({
   leadSheet,
   width,
   height,
+  staffTop,
 }: {
   bars: BarPlace[];
   leadSheet: LeadSheet;
   width: number;
   height: number;
+  staffTop: StaffTop;
 }) {
   const { keySignature, timeSignature } = leadSheet;
   const keyX = 3.4 * SPACE;
@@ -172,9 +200,13 @@ const StaffDrawing = memo(function StaffDrawing({
       {bars.map((bar) => {
         const top = staffTop(bar.line);
         const right = bar.x + bar.width - 0.5;
+        const measure = leadSheet.measures[bar.index];
         return (
           <g key={bar.index}>
-            {bar.isLast ? (
+            {measure.repeatStart && <RepeatSign sign={repeatSign('start', bar.startX, top, SPACE)} top={top} />}
+            {measure.repeatEnd ? (
+              <RepeatSign sign={repeatSign('end', bar.x + bar.width, top, SPACE)} top={top} />
+            ) : bar.isLast ? (
               <>
                 <line x1={right - 4} x2={right - 4} y1={top} y2={top + STAFF_HEIGHT} stroke="#000" strokeWidth={1} />
                 <line x1={right - 1} x2={right - 1} y1={top} y2={top + STAFF_HEIGHT} stroke="#000" strokeWidth={3} />
@@ -192,8 +224,86 @@ const StaffDrawing = memo(function StaffDrawing({
   );
 });
 
+function RepeatSign({ sign, top }: { sign: ReturnType<typeof repeatSign>; top: number }) {
+  return (
+    <>
+      <line x1={sign.thick} x2={sign.thick} y1={top} y2={top + STAFF_HEIGHT} stroke="#000" strokeWidth={sign.thickWidth} />
+      <line x1={sign.thin} x2={sign.thin} y1={top} y2={top + STAFF_HEIGHT} stroke="#000" strokeWidth={1} />
+      {sign.dots.map((d, i) => (
+        <circle key={i} cx={d.cx} cy={d.cy} r={sign.dotRadius} fill="#000" />
+      ))}
+    </>
+  );
+}
+
+/** Section labels, ending brackets and repeat counts. */
+function FormLabels({
+  bars,
+  measures,
+  staffTop,
+  endingRoom,
+}: {
+  bars: BarPlace[];
+  measures: Measure[];
+  staffTop: StaffTop;
+  endingRoom: number;
+}) {
+  return bars.map((bar) => {
+    const measure = measures[bar.index];
+    const top = staffTop(bar.line);
+    const span = endingSpan(measures, bar.index);
+    const right = bar.x + bar.width;
+    const bracketLeft = bar.startX + (span?.start ? 2 : 0);
+    const bracketRight = right - (span?.closed ? 4 : 0);
+    if (!span && !measure.section && !((measure.repeatEnd ?? 0) > 2)) return null;
+    return (
+      <div key={measure.id} className="pointer-events-none" aria-hidden="true">
+        {measure.section && (
+          <span
+            className="absolute border-2 border-gray-800 bg-white px-1.5 text-sm font-bold leading-[18px] whitespace-nowrap"
+            style={{ left: bar.isLineStart ? 0 : bar.startX - 4, top: top - 30 - endingRoom - 22 }}
+          >
+            {measure.section}
+          </span>
+        )}
+        {span && (
+          <div
+            className="absolute border-t-[1.5px] border-gray-800"
+            style={{
+              left: bracketLeft,
+              width: bracketRight - bracketLeft,
+              top: top - 46,
+              height: 12,
+              borderLeftWidth: span.start ? 1.5 : 0,
+              borderRightWidth: span.closed ? 1.5 : 0,
+            }}
+          >
+            {span.start && <span className="absolute left-1 top-0 text-[11px] font-semibold leading-3">{measure.ending}.</span>}
+          </div>
+        )}
+        {(measure.repeatEnd ?? 0) > 2 && (
+          <span
+            className="absolute text-xs font-semibold text-gray-700"
+            style={{ left: right - 22, top: top + STAFF_HEIGHT + 2 }}
+          >
+            ×{measure.repeatEnd}
+          </span>
+        )}
+      </div>
+    );
+  });
+}
+
 /** Chord names over one bar: buttons to edit, or grey for a chord held over from the bar before. */
-function ChordLabels({ bar, onEdit }: { bar: BarPlace; onEdit: (chord: ChordEntry, x: number) => void }) {
+function ChordLabels({
+  bar,
+  staffTop,
+  onEdit,
+}: {
+  bar: BarPlace;
+  staffTop: StaffTop;
+  onEdit: (chord: ChordEntry, x: number) => void;
+}) {
   const labels = bar.chords.map((c) => fitLabel(c.chord, c.room + (c.isLast ? 12 : -4), [15, 13, 12, 11], CHAR_WIDTH));
   const lift = staggered(labels);
   const top = staffTop(bar.line);
@@ -231,7 +341,7 @@ function ChordLabels({ bar, onEdit }: { bar: BarPlace; onEdit: (chord: ChordEntr
 }
 
 /** Highlights the bar and beat being played. Kept apart so playback only re-renders this. */
-function PlayHead({ bars }: { bars: BarPlace[] }) {
+function PlayHead({ bars, staffTop }: { bars: BarPlace[]; staffTop: StaffTop }) {
   const position = useAudioStore((s) => s.position);
   const bar = position ? bars[position.measureIndex] : undefined;
   if (!position || !bar) return null;
