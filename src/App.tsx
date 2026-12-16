@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from 'react';
 import { Header } from './components/layout';
+import { UndoRedo } from './components/layout/UndoRedo';
 import { ChordInput } from './components/leadsheet';
 import { VoiceInput, TranscriptDisplay } from './components/voice';
 import { TabEditor } from './components/guitar';
@@ -35,7 +36,7 @@ function App() {
   const { saveFile, loadFile } = useFileOperations();
 
   const handleNew = useCallback(() => {
-    if (confirm('Are you sure you want to start over? This will clear all your work.')) {
+    if (confirm('Start a new, empty sheet? You can bring this one back with Undo, but your custom tab shapes will be cleared.')) {
       player.stop();
       resetLeadSheet();
       setSourceRecording(null);
@@ -56,6 +57,8 @@ function App() {
           >
             + Add Measure
           </button>
+
+          <UndoRedo />
 
           <div className="w-px h-6 bg-gray-300 mx-2" />
 

@@ -57,6 +57,7 @@ export const AUTOSAVE_KEY = 'leadsheet-autosave';
  * the empty sheet first (every reload under React StrictMode).
  */
 function readAutosave(): LeadSheet {
+  if (typeof localStorage === 'undefined') return initialLeadSheet;
   try {
     const saved = localStorage.getItem(AUTOSAVE_KEY);
     if (saved) {
