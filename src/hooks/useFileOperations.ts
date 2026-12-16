@@ -1,8 +1,6 @@
 import { useCallback, useRef } from 'react';
-import { useShallow } from 'zustand/react/shallow';
 import { useLeadSheetStore } from '../store/leadSheetStore';
-import { useAudioStore } from '../store/audioStore';
-import { player } from '../lib/audio/player';
+import { useSongStore } from '../store/songStore';
 import { useVoicingStore, type CustomVoicings, type VoicingSelection } from '../store/voicingStore';
 import type { LeadSheet } from '../types';
 
@@ -15,12 +13,7 @@ interface LeadSheetFile {
 }
 
 export function useFileOperations() {
-  const { leadSheet, loadLeadSheet } = useLeadSheetStore(
-    useShallow((s) => ({
-      leadSheet: s.leadSheet,
-      loadLeadSheet: s.loadLeadSheet,
-    }))
-  );
+  const leadSheet = useLeadSheetStore((s) => s.leadSheet);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const saveFile = useCallback(() => {
@@ -61,13 +54,10 @@ export function useFileOperations() {
           const text = await file.text();
           const data = JSON.parse(text) as Partial<LeadSheetFile>;
 
-          // Stop playback first: it belongs to the sheet being replaced.
-          player.stop();
-          if (!loadLeadSheet(data.leadSheet)) {
+          // A loaded file becomes a new song, so the open one is kept.
+          if (!useSongStore.getState().create(data.leadSheet)) {
             throw new Error('Invalid file format');
           }
-          // A loaded sheet has no recording behind it.
-          useAudioStore.getState().setSource(null);
           useVoicingStore.getState().merge(data.voicingState, data.customVoicings);
         } catch (error) {
           console.error('Failed to load file:', error);
@@ -82,7 +72,7 @@ export function useFileOperations() {
     }
 
     fileInputRef.current.click();
-  }, [loadLeadSheet]);
+  }, []);
 
   return {
     saveFile,

@@ -51,6 +51,11 @@ const initialLeadSheet: LeadSheet = {
 
 export const DEFAULT_TEMPO = 100;
 
+/** A fresh, empty sheet. */
+export function emptyLeadSheet(): LeadSheet {
+  return { ...initialLeadSheet, measures: [createEmptyMeasure()] };
+}
+
 export const AUTOSAVE_KEY = 'leadsheet-autosave';
 
 /**

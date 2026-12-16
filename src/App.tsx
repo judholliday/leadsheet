@@ -1,15 +1,15 @@
-import { useState, useCallback, useEffect, lazy, Suspense } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Header } from './components/layout';
 import { UndoRedo } from './components/layout/UndoRedo';
 import { TransposeMenu } from './components/layout/TransposeMenu';
+import { SongsPanel } from './components/layout/SongsPanel';
+import { useSongStore } from './store/songStore';
 import { ChordInput } from './components/leadsheet';
 import { VoiceInput, TranscriptDisplay } from './components/voice';
 import { TabEditor } from './components/guitar';
 import { ExportButton } from './components/pdf';
 import { PlaybackControls } from './components/audio/PlaybackControls';
-import { useAudioStore } from './store/audioStore';
-import { player } from './lib/audio/player';
 import { Staff } from './components/notation/Staff';
 import { ChordLegend } from './components/notation/ChordLegend';
 import { useFileOperations } from './hooks';
@@ -22,21 +22,21 @@ const DetectChordsDialog = lazy(() =>
 
 function App() {
   const [detectOpen, setDetectOpen] = useState(false);
-  const setSourceRecording = useAudioStore((s) => s.setSource);
 
   // The store reads the autosave when it is created (see leadSheetStore)
-  const { leadSheet, addMeasure, resetLeadSheet } = useLeadSheetStore(
+  const { leadSheet, addMeasure } = useLeadSheetStore(
     useShallow((s) => ({
       leadSheet: s.leadSheet,
       addMeasure: s.addMeasure,
-      resetLeadSheet: s.resetLeadSheet,
     }))
   );
+  const [songsOpen, setSongsOpen] = useState(false);
 
   // Auto-save to localStorage on changes
   useEffect(() => {
     try {
       localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(leadSheet));
+      useSongStore.getState().saveCurrent(leadSheet);
     } catch (error) {
       console.error('Failed to autosave lead sheet:', error);
     }
@@ -44,15 +44,6 @@ function App() {
 
   const { saveFile, loadFile } = useFileOperations();
 
-  const handleNew = useCallback(() => {
-    if (confirm('Start a new, empty sheet? You can bring this one back with Undo. Your custom tab shapes are kept.')) {
-      player.stop();
-      resetLeadSheet();
-      setSourceRecording(null);
-      // Clear autosave
-      localStorage.removeItem(AUTOSAVE_KEY);
-    }
-  }, [resetLeadSheet, setSourceRecording]);
 
   return (
     <div className="min-h-screen bg-gray-100 flex flex-col">
@@ -104,10 +95,10 @@ function App() {
           <div className="flex-1" />
 
           <button
-            onClick={handleNew}
-            className="px-3 py-1.5 text-sm text-red-600 bg-white border border-red-300 rounded hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-500"
+            onClick={() => setSongsOpen(true)}
+            className="px-3 py-1.5 text-sm font-semibold bg-white border border-gray-300 rounded hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
           >
-            New
+            ♫ Songs
           </button>
         </div>
       </div>
@@ -141,6 +132,7 @@ function App() {
         </Suspense>
       )}
       <TabEditor />
+      {songsOpen && <SongsPanel onClose={() => setSongsOpen(false)} />}
     </div>
   );
 }
