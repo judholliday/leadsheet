@@ -8,7 +8,7 @@ import { ExportButton } from './components/pdf';
 import { DetectChordsDialog, PlaybackControls } from './components/audio';
 import { useAudioStore } from './store/audioStore';
 import { player } from './lib/audio/player';
-import { StaffRenderer } from './components/notation/StaffRenderer';
+import { Staff } from './components/notation/Staff';
 import { ChordLegend } from './components/notation/ChordLegend';
 import { useFileOperations } from './hooks';
 import { AUTOSAVE_KEY, useLeadSheetStore } from './store/leadSheetStore';
@@ -112,7 +112,7 @@ function App() {
           {/* Lead sheet staff notation */}
           <div className="flex-1 overflow-auto p-6">
             <ChordLegend measures={leadSheet.measures} />
-            <StaffRenderer leadSheet={leadSheet} />
+            <Staff leadSheet={leadSheet} />
           </div>
         </div>
 

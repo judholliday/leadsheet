@@ -17,7 +17,6 @@
     "react-dom": "^19.2.0",
     "svguitar": "^2.5.0",
     "tonal": "^6.4.2",
-    "vexflow": "^5.0.0",
     "zustand": "^5.0.10"
   },
   "devDependencies": {
