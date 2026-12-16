@@ -3,10 +3,10 @@ import { useShallow } from 'zustand/react/shallow';
 import type { LeadSheet } from '../../types';
 import { useLeadSheetStore } from '../../store/leadSheetStore';
 import { useAudioStore } from '../../store/audioStore';
-import { ANALYSIS_SAMPLE_RATE, changeTempo, keyLabel } from '../../lib/audio/analysis';
+import { ANALYSIS_SAMPLE_RATE, changeTempo } from '../../lib/audio/analysis';
 import type { AnalysisResult } from '../../lib/audio/analysis';
 import { buildMeasures } from '../../lib/audio/toLeadSheet';
-import { decodeAudio, samplesToBuffer, startRecording, toAnalysisSamples, MAX_ANALYSIS_SECONDS } from '../../lib/audio/decode';
+import { decodeAudio, samplesToBuffer, startRecording, toAnalysisSamples } from '../../lib/audio/decode';
 import type { Recording } from '../../lib/audio/decode';
 import { runAnalysis } from '../../lib/audio/runAnalysis';
 import { DEMO_SONGS } from '../../lib/audio/demoSongs';
@@ -14,14 +14,9 @@ import { buildSchedule } from '../../lib/audio/schedule';
 import { renderSchedule } from '../../lib/audio/guitarSynth';
 import { player } from '../../lib/audio/player';
 import { useVoicingStore } from '../../store/voicingStore';
+import { ChooseStep, ErrorStep, RecordingStep, ReviewStep, WorkingStep } from './DetectSteps';
+import { TIME_SIGNATURES as METERS } from '../../lib/sheet/meters';
 
-const KEYS = ['C', 'G', 'D', 'A', 'E', 'B', 'F#', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F'];
-const METERS = [
-  { beats: 4, noteValue: 4, label: '4/4' },
-  { beats: 3, noteValue: 4, label: '3/4' },
-  { beats: 2, noteValue: 4, label: '2/4' },
-  { beats: 6, noteValue: 8, label: '6/8' },
-];
 const MAX_RECORD_SECONDS = 5 * 60;
 
 type Step =
@@ -38,17 +33,6 @@ interface Source {
 
 interface Props {
   onClose: () => void;
-}
-
-const button =
-  'px-3 py-1.5 text-sm bg-white border border-gray-300 rounded hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50';
-const primary =
-  'px-3 py-1.5 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50';
-
-function describeConfidence(c: number): string {
-  if (c > 0.6) return 'confident';
-  if (c > 0.25) return 'fairly sure';
-  return 'not sure: check this';
 }
 
 export function DetectChordsDialog({ onClose }: Props) {
@@ -74,7 +58,6 @@ export function DetectChordsDialog({ onClose }: Props) {
   useEffect(() => {
     previewingRef.current = previewing;
   }, [previewing]);
-  const fileInput = useRef<HTMLInputElement>(null);
 
   const { leadSheet, loadLeadSheet } = useLeadSheetStore(
     useShallow((s) => ({
@@ -280,222 +263,52 @@ export function DetectChordsDialog({ onClose }: Props) {
 
         <div className="p-5">
           {step.kind === 'choose' && (
-            <div className="flex flex-col gap-4">
-              <p className="text-sm text-gray-600">
-                The app listens for the beat, the time signature, the key and the chords, then shows you a draft to
-                check by ear before it goes on your lead sheet. Audio stays on your computer. This is a first test
-                version: it works best on clear guitar or piano, and you should expect to fix some chords.
-              </p>
-
-              <div className="border border-gray-200 rounded p-4">
-                <h3 className="font-medium mb-1">Record with the microphone</h3>
-                <p className="text-sm text-gray-600 mb-3">
-                  Play your guitar near the computer, or play the song from your phone or a speaker next to it.
-                  20 seconds to a couple of minutes works well.
-                </p>
-                <button onClick={handleStartRecording} className={primary}>
-                  ● Start recording
-                </button>
-              </div>
-
-              <div className="border border-gray-200 rounded p-4">
-                <h3 className="font-medium mb-1">Use an audio file</h3>
-                <p className="text-sm text-gray-600 mb-3">
-                  MP3, M4A, WAV, or a video from your phone. The first {MAX_ANALYSIS_SECONDS / 60} minutes are used.
-                </p>
-                <input
-                  ref={fileInput}
-                  type="file"
-                  accept="audio/*,video/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    e.target.value = '';
-                    if (f) handleFile(f);
-                  }}
-                />
-                <button onClick={() => fileInput.current?.click()} className={button}>
-                  Choose file…
-                </button>
-              </div>
-
-              <div className="border border-gray-200 rounded p-4">
-                <h3 className="font-medium mb-1">Try a demo</h3>
-                <p className="text-sm text-gray-600 mb-3">
-                  No audio handy? The app plays a known progression to itself so you can see how detection and
-                  playback work.
-                </p>
-                <div className="flex gap-2 flex-wrap">
-                  <select
-                    value={demoId}
-                    onChange={(e) => setDemoId(e.target.value)}
-                    className="border border-gray-300 rounded px-2 py-1 text-sm"
-                  >
-                    {DEMO_SONGS.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.label}
-                      </option>
-                    ))}
-                  </select>
-                  <button onClick={handleDemo} className={button}>
-                    Analyse demo
-                  </button>
-                </div>
-              </div>
-            </div>
+            <ChooseStep
+              demoId={demoId}
+              onDemoChange={setDemoId}
+              onRecord={handleStartRecording}
+              onFile={handleFile}
+              onDemo={handleDemo}
+            />
           )}
 
           {step.kind === 'recording' && (
-            <div className="flex flex-col items-center gap-4 py-6">
-              <div className="text-3xl font-mono tabular-nums">
-                {Math.floor(elapsed / 60)}:{String(Math.floor(elapsed % 60)).padStart(2, '0')}
-              </div>
-              <div className="w-64 h-3 bg-gray-200 rounded overflow-hidden" aria-label="Input level">
-                <div
-                  className={`h-full ${level > 0.95 ? 'bg-red-500' : 'bg-green-500'}`}
-                  style={{ width: `${Math.round(level * 100)}%` }}
-                />
-              </div>
-              <p className="text-sm text-gray-600">
-                {elapsed < 15 ? 'Keep going: at least 15–20 seconds helps.' : 'Stop whenever you like.'}
-              </p>
-              <div className="flex gap-2">
-                <button onClick={handleStopRecording} className={primary}>
-                  ■ Stop and analyse
-                </button>
-                <button
-                  onClick={() => {
-                    recordingRef.current?.cancel();
-                    recordingRef.current = null;
-                    setStep({ kind: 'choose' });
-                  }}
-                  className={button}
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
+            <RecordingStep
+              elapsed={elapsed}
+              level={level}
+              onStop={handleStopRecording}
+              onCancel={() => {
+                recordingRef.current?.cancel();
+                recordingRef.current = null;
+                setStep({ kind: 'choose' });
+              }}
+            />
           )}
 
-          {step.kind === 'working' && (
-            <div className="py-8 flex flex-col items-center gap-3">
-              <p className="text-sm text-gray-700">{step.stage}…</p>
-              <div className="w-64 h-2 bg-gray-200 rounded overflow-hidden">
-                <div className="h-full bg-blue-500 transition-all" style={{ width: `${Math.round(step.fraction * 100)}%` }} />
-              </div>
-              <button onClick={reset} className={button}>
-                Cancel
-              </button>
-            </div>
-          )}
+          {step.kind === 'working' && <WorkingStep stage={step.stage} fraction={step.fraction} onCancel={reset} />}
 
-          {step.kind === 'error' && (
-            <div className="py-4 flex flex-col gap-3">
-              <p className="text-sm text-red-700">{step.message}</p>
-              <div>
-                <button onClick={reset} className={button}>
-                  Back
-                </button>
-              </div>
-            </div>
-          )}
+          {step.kind === 'error' && <ErrorStep message={step.message} onBack={reset} />}
 
           {step.kind === 'review' && result && detected && draftSheet && (
-            <div className="flex flex-col gap-4">
-              <p className="text-sm text-gray-600">
-                From <span className="font-medium">{source?.name}</span>. Listen with the recording to check the
-                chords, fix anything below that sounds off, then put it on the lead sheet. You can click any chord
-                there to change it afterwards.
-              </p>
-
-              <div className="grid grid-cols-3 gap-3 text-sm">
-                <label className="flex flex-col gap-1">
-                  <span className="text-gray-600">
-                    Key <span className="text-gray-400">({keyLabel(result.key)}, {describeConfidence(result.key.confidence)})</span>
-                  </span>
-                  <select value={keySig} onChange={(e) => setKeySig(e.target.value)} className="border border-gray-300 rounded px-2 py-1">
-                    {KEYS.map((k) => (
-                      <option key={k} value={k}>
-                        {k}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="text-gray-600">
-                    Time signature{' '}
-                    <span className="text-gray-400">
-                      ({beatsPerBar === result.meter.beatsPerBar ? describeConfidence(result.meter.confidence) : 'your choice'})
-                    </span>
-                  </span>
-                  <select
-                    value={beatsPerBar}
-                    onChange={(e) => {
-                      player.stop();
-                      setBeatsPerBar(Number(e.target.value));
-                    }}
-                    className="border border-gray-300 rounded px-2 py-1"
-                  >
-                    {METERS.map((m) => (
-                      <option key={m.label} value={m.beats}>
-                        {m.label}
-                        {m.beats === result.meter.beatsPerBar ? ' (detected)' : ''}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <div className="flex flex-col gap-1">
-                  <span className="text-gray-600">Tempo</span>
-                  <div className="flex items-center gap-1">
-                    <span className="font-medium w-16">{Math.round(result.tempo)} BPM</span>
-                    <button onClick={() => changeTempoBy(0.5)} className={button} title="Detected tempo is twice too fast">
-                      ½×
-                    </button>
-                    <button onClick={() => changeTempoBy(2)} className={button} title="Detected tempo is half too slow">
-                      2×
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="border border-gray-200 rounded p-3 bg-gray-50">
-                <div className="flex flex-wrap gap-y-2 font-mono text-sm">
-                  {detected.measures.map((m, i) => (
-                    <div
-                      key={m.id}
-                      className={`px-2 border-l border-gray-400 min-w-[5rem] ${previewPos === i ? 'bg-yellow-200' : ''}`}
-                    >
-                      {m.chords.length ? m.chords.map((c) => c.name + (c.beats < beatsPerBar ? ` (${c.beats})` : '')).join('  ') : '—'}
-                    </div>
-                  ))}
-                </div>
-                <p className="text-xs text-gray-500 mt-2">
-                  {detected.measures.length} bars. A number in brackets is how many beats that chord lasts.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap gap-2 items-center">
-                <button onClick={() => togglePreview(true)} className={button}>
-                  {previewing ? '■ Stop' : '▶ Listen with recording'}
-                </button>
-                {!previewing && (
-                  <button onClick={() => togglePreview(false)} className={button}>
-                    ▶ Chords only
-                  </button>
-                )}
-                <div className="flex-1" />
-                <button onClick={reset} className={button}>
-                  Start over
-                </button>
-                <button
-                  onClick={apply}
-                  className={primary}
-                  title={hasWork ? 'Your current chords will be replaced' : undefined}
-                >
-                  {hasWork ? 'Replace my sheet with these chords' : 'Use these chords'}
-                </button>
-              </div>
-            </div>
+            <ReviewStep
+              result={result}
+              measures={detected.measures}
+              sourceName={source?.name}
+              keySig={keySig}
+              beatsPerBar={beatsPerBar}
+              previewing={previewing}
+              previewPos={previewPos}
+              hasWork={hasWork}
+              onKeyChange={setKeySig}
+              onBeatsPerBarChange={(beats) => {
+                player.stop();
+                setBeatsPerBar(beats);
+              }}
+              onTempoChange={changeTempoBy}
+              onPreview={togglePreview}
+              onStartOver={reset}
+              onApply={apply}
+            />
           )}
         </div>
       </div>

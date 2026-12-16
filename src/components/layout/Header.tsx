@@ -1,13 +1,8 @@
 import { useLeadSheetStore } from '../../store/leadSheetStore';
+import { TIME_SIGNATURES } from '../../lib/sheet/meters';
 import { useShallow } from 'zustand/react/shallow';
 
 const KEYS = ['C', 'G', 'D', 'A', 'E', 'B', 'F#', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F'];
-const TIME_SIGNATURES = [
-  { beats: 4, noteValue: 4, label: '4/4' },
-  { beats: 3, noteValue: 4, label: '3/4' },
-  { beats: 2, noteValue: 4, label: '2/4' },
-  { beats: 6, noteValue: 8, label: '6/8' },
-];
 
 export function Header() {
   const { leadSheet, setTitle, setKeySignature, setTimeSignature } = useLeadSheetStore(
