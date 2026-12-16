@@ -5,6 +5,36 @@ import { useAudioStore } from '../../store/audioStore';
 import { player } from '../../lib/audio/player';
 import { useVoicingStore } from '../../store/voicingStore';
 import { hasRepeats } from '../../lib/sheet/form';
+import { NARROW, useMediaQuery } from '../../hooks/useMediaQuery';
+import { useDismiss } from '../../hooks/useDismiss';
+
+/** Click, count-in and loop: inline on a big screen, behind an Options button on a phone. */
+function PlaybackOptions({ children }: { children: React.ReactNode }) {
+  const narrow = useMediaQuery(NARROW);
+  const [open, setOpen] = useState(false);
+  if (!narrow) return <>{children}</>;
+  return (
+    <div className="relative playback-options">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="px-3 py-1.5 text-sm bg-white border border-gray-300 rounded hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+      >
+        Options ▾
+      </button>
+      {open && <OptionsPanel onClose={() => setOpen(false)}>{children}</OptionsPanel>}
+    </div>
+  );
+}
+
+function OptionsPanel({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
+  useDismiss('.playback-options', onClose);
+  return (
+    <div className="absolute right-0 top-full mt-1 z-40 w-56 rounded-lg border border-gray-200 bg-white p-3 shadow-lg flex flex-col gap-3 [&_input[type=checkbox]]:size-5">
+      {children}
+    </div>
+  );
+}
 
 export function PlaybackControls() {
   const { selected: voicingState, custom: customVoicings } = useVoicingStore(
@@ -97,11 +127,11 @@ export function PlaybackControls() {
   };
 
   return (
-    <div className="flex items-center gap-2 text-sm">
+    <div className="flex items-center gap-x-3 gap-y-2 text-sm flex-wrap">
       <button
         onClick={toggle}
         disabled={!hasChords}
-        className={`px-3 py-1.5 rounded focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 ${
+        className={`px-4 py-1.5 whitespace-nowrap font-semibold rounded focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 ${
           isPlaying ? 'bg-gray-800 text-white hover:bg-gray-700' : 'bg-green-600 text-white hover:bg-green-700'
         }`}
         title={hasChords ? 'Play the chords' : 'Add some chords first'}
@@ -123,6 +153,7 @@ export function PlaybackControls() {
         />
         BPM
       </label>
+      <PlaybackOptions>
       <label className="flex items-center gap-1 text-gray-600">
         <input type="checkbox" checked={metronome} disabled={isPlaying} onChange={(e) => setMetronome(e.target.checked)} />
         Click
@@ -163,6 +194,7 @@ export function PlaybackControls() {
           </>
         )}
       </span>
+      </PlaybackOptions>
       {source && (
         <label
           className="flex items-center gap-1 text-gray-600"

@@ -26,7 +26,7 @@ function TransposePanel({ onClose }: { onClose: () => void }) {
   useDismiss('.transpose-menu', onClose);
 
   return (
-    <div className="absolute left-0 top-full mt-1 z-40 w-64 rounded-lg border border-gray-200 bg-white p-3 shadow-lg flex flex-col gap-3">
+    <div className="absolute right-0 sm:left-0 sm:right-auto top-full mt-1 z-40 w-64 rounded-lg border border-gray-200 bg-white p-3 shadow-lg flex flex-col gap-3">
       <div className="flex items-center gap-2">
         <button className={`${button} flex-1`} onClick={() => transpose(-1)} aria-label="Down a half step">
           ▼ Down

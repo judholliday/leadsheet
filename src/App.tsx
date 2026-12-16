@@ -4,6 +4,7 @@ import { Header } from './components/layout';
 import { UndoRedo } from './components/layout/UndoRedo';
 import { TransposeMenu } from './components/layout/TransposeMenu';
 import { SongsPanel } from './components/layout/SongsPanel';
+import { MoreMenu } from './components/layout/MoreMenu';
 import { useSongStore } from './store/songStore';
 import { ChordInput } from './components/leadsheet';
 import { VoiceInput, TranscriptDisplay } from './components/voice';
@@ -48,59 +49,35 @@ function App() {
   return (
     <div className="min-h-screen bg-gray-100 flex flex-col">
       <Header />
-      <div className="bg-gray-50 border-b border-gray-200 px-3 sm:px-6 py-2">
+      <div className="bg-gray-50 border-b border-gray-200 px-3 sm:px-6 py-2 flex flex-col gap-2">
         <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={addMeasure}
-            className="px-3 py-1.5 text-sm bg-white border border-gray-300 rounded hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            + <span className="sm:hidden">Bar</span>
-            <span className="hidden sm:inline">Add Measure</span>
+          <button onClick={() => setSongsOpen(true)} className={`${toolButton} font-semibold`}>
+            ♫ Songs
           </button>
 
           <UndoRedo />
 
-          <TransposeMenu />
+          <div className="hidden sm:block w-px h-6 bg-gray-300 mx-1" />
 
-          <div className="hidden sm:block w-px h-6 bg-gray-300 mx-2" />
-
-          <button
-            onClick={saveFile}
-            className="px-3 py-1.5 text-sm bg-white border border-gray-300 rounded hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            Save
-          </button>
-
-          <button
-            onClick={loadFile}
-            className="px-3 py-1.5 text-sm bg-white border border-gray-300 rounded hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            Load
-          </button>
-
-          <ExportButton />
-
-          <div className="hidden sm:block w-px h-6 bg-gray-300 mx-2" />
-
-          <button
-            onClick={() => setDetectOpen(true)}
-            className="px-3 py-1.5 text-sm bg-white border border-gray-300 rounded hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            🎧 <span className="sm:hidden">Detect</span>
-            <span className="hidden sm:inline">Detect chords from audio</span>
-          </button>
-
-          <PlaybackControls />
-
-          <div className="flex-1" />
-
-          <button
-            onClick={() => setSongsOpen(true)}
-            className="px-3 py-1.5 text-sm font-semibold bg-white border border-gray-300 rounded hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            ♫ Songs
-          </button>
+          <MoreMenu>
+            <button onClick={addMeasure} className={toolButton}>
+              + Add bar
+            </button>
+            <TransposeMenu />
+            <button onClick={saveFile} className={toolButton} title="Download this song as a file">
+              Save file
+            </button>
+            <button onClick={loadFile} className={toolButton} title="Open a song file as a new song">
+              Open file
+            </button>
+            <ExportButton />
+            <button onClick={() => setDetectOpen(true)} className={toolButton}>
+              🎧 Detect chords from audio
+            </button>
+          </MoreMenu>
         </div>
+
+        <PlaybackControls />
       </div>
 
       <div className="flex-1 flex">
@@ -138,6 +115,9 @@ function App() {
 }
 
 export default App;
+
+const toolButton =
+  'px-3 py-1.5 text-sm whitespace-nowrap bg-white border border-gray-300 rounded hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500';
 
 function LoadingOverlay() {
   return (

@@ -36,7 +36,7 @@ export function UndoRedo() {
   return (
     <>
       <button onClick={undo} disabled={!canUndo} className={button} title={`Undo (${mod}Z)`} aria-label="Undo">
-        ↶ Undo
+        ↶<span className="hidden sm:inline"> Undo</span>
       </button>
       <button
         onClick={redo}
@@ -45,7 +45,7 @@ export function UndoRedo() {
         title={`Redo (${isMac ? '⇧⌘Z' : 'Ctrl+Y'})`}
         aria-label="Redo"
       >
-        ↷ Redo
+        ↷<span className="hidden sm:inline"> Redo</span>
       </button>
     </>
   );

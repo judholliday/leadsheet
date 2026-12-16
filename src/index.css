@@ -8,3 +8,17 @@ body {
 #root {
   min-height: 100vh;
 }
+
+/* Phones zoom the page in on focusing a text box under 16px; keep them at 16px there. */
+@media (max-width: 639px) {
+  input:not([type='checkbox']):not([type='radio']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* Room for the home indicator on phones without a home button. */
+body {
+  padding-bottom: env(safe-area-inset-bottom);
+}
