@@ -56,6 +56,9 @@ const QUALITY_MAP: Record<string, string> = {
   'sus2': 'sus2',
   'suspended 4': 'sus4',
   'sus4': 'sus4',
+  'sus 2': 'sus2',
+  'sus 4': 'sus4',
+  'minor 11': 'm11',
   'suspended': 'sus4',
   'sus': 'sus4',
   'add 9': 'add9',
@@ -192,7 +195,7 @@ export function parseChordList(input: string): { chords: ParsedChord[] } | { err
 }
 
 /** A chord symbol ("Cmaj7", "am", "C/e") or a spoken chord ("a minor seven"). */
-function readChord(text: string): string | null {
+export function readChord(text: string): string | null {
   if (!text) return null;
   return (!/\s/.test(text) && tryParseDirectChord(text)) || parseSpokenChord(text.toLowerCase());
 }
