@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { FretboardDiagram } from './FretboardDiagram';
 import { FretboardPicker, VISIBLE_FRETS } from './FretboardPicker';
 import { getVoicings, useVoicingStore, type TabEditorTarget } from '../../store/voicingStore';
+import { useChordLibrary } from '../../hooks/useChordLibrary';
 import {
   absoluteFretsToPosition,
   computeBaseFret,
@@ -65,7 +66,10 @@ function TabEditorDialog({ target }: { target: TabEditorTarget }) {
     [shapeCheck, frets, fingerCheck]
   );
 
-  const voicings = useMemo(() => getVoicings(chordName, custom), [chordName, custom]);
+  const libraryLoaded = useChordLibrary();
+  // The library arriving changes the shapes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const voicings = useMemo(() => getVoicings(chordName, custom), [chordName, custom, libraryLoaded]);
   const duplicateIndex = position
     ? voicings.findIndex(
         (v) => samePosition(v.position, position) && !(customIndex != null && v.customIndex === customIndex)

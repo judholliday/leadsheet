@@ -10,5 +10,5 @@ export default defineConfig(({ command, isPreview }) => ({
   base: command === 'build' || isPreview ? '/leadsheet/' : '/',
   plugins: [react(), tailwindcss(), serviceWorker()],
   // Other checkouts of this repo live in .claude/worktrees; don't run their tests too.
-  test: { exclude: ['**/node_modules/**', '**/.claude/**'] },
+  test: { exclude: ['**/node_modules/**', '**/.claude/**'], setupFiles: ['src/test/setup.ts'] },
 }))

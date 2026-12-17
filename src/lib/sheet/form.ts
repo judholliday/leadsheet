@@ -7,10 +7,11 @@ import type { Measure, MeasureForm } from '../../types';
 export const MAX_REPEAT_TIMES = 8;
 export const MAX_ENDING = 4;
 export const MAX_SECTION_LENGTH = 40;
+export const MAX_LYRICS_LENGTH = 200;
 
 export const SECTION_SUGGESTIONS = ['Intro', 'Verse', 'Pre-Chorus', 'Chorus', 'Bridge', 'Solo', 'Outro', 'A', 'B', 'C'];
 
-const FORM_KEYS = ['section', 'repeatStart', 'repeatEnd', 'ending'] as const;
+const FORM_KEYS = ['section', 'repeatStart', 'repeatEnd', 'ending', 'lyrics'] as const;
 
 /** Just the form markings of a bar (no id or chords), leaving out unset ones. */
 export function formOf(measure: Measure | undefined): MeasureForm {
@@ -20,6 +21,7 @@ export function formOf(measure: Measure | undefined): MeasureForm {
   if (measure.repeatStart) form.repeatStart = true;
   if (measure.repeatEnd) form.repeatEnd = measure.repeatEnd;
   if (measure.ending) form.ending = measure.ending;
+  if (measure.lyrics) form.lyrics = measure.lyrics;
   return form;
 }
 
@@ -38,6 +40,10 @@ export function sanitizeForm(data: Record<string, unknown>): MeasureForm {
   if (Number.isInteger(times) && times >= 2) form.repeatEnd = Math.min(times, MAX_REPEAT_TIMES);
   const ending = Number(data.ending);
   if (Number.isInteger(ending) && ending >= 1 && ending <= MAX_ENDING) form.ending = ending;
+  if (typeof data.lyrics === 'string') {
+    const lyrics = data.lyrics.replace(/\s+/g, ' ').trim().slice(0, MAX_LYRICS_LENGTH);
+    if (lyrics) form.lyrics = lyrics;
+  }
   return form;
 }
 

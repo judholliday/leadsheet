@@ -36,7 +36,7 @@ function changedField(prev: LeadSheet, next: LeadSheet): string | null {
   return null;
 }
 
-/** The bar whose section label alone changed, if that's the only change. */
+/** The bar whose section label or lyrics alone changed, if that's the only change. */
 function changedSection(prev: Measure[], next: Measure[]): string | null {
   if (prev.length !== next.length) return null;
   let field: string | null = null;
@@ -44,16 +44,16 @@ function changedSection(prev: Measure[], next: Measure[]): string | null {
     const a = prev[i];
     const b = next[i];
     if (a === b) continue;
-    const onlySection =
+    const same =
       field === null &&
       a.id === b.id &&
       a.chords === b.chords &&
-      a.section !== b.section &&
       a.repeatStart === b.repeatStart &&
       a.repeatEnd === b.repeatEnd &&
       a.ending === b.ending;
-    if (!onlySection) return null;
-    field = `section:${a.id}`;
+    if (same && a.section !== b.section && a.lyrics === b.lyrics) field = `section:${a.id}`;
+    else if (same && a.lyrics !== b.lyrics && a.section === b.section) field = `lyrics:${a.id}`;
+    else return null;
   }
   return field;
 }

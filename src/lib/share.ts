@@ -6,6 +6,7 @@
 import type { LeadSheet } from '../types';
 import type { ChordPosition } from './guitar';
 import { sanitizeLeadSheet } from './sheet/validate';
+import { loadChordLibrary } from './guitar';
 import { shapeName } from './sheet/transpose';
 import { mergeVoicings, type CustomVoicings, type VoicingSelection } from '../store/voicingStore';
 
@@ -74,6 +75,8 @@ export async function decodeShare(hash: string): Promise<SharedSong | null> {
     const data = JSON.parse(new TextDecoder().decode(bytes));
     const sheet = sanitizeLeadSheet(data?.sheet);
     if (!sheet) return null;
+    // The sender's shape choices are matched against the library's shapes.
+    await loadChordLibrary().catch(() => {});
     // Checked the same way as shapes from a file.
     const { selected, custom } = mergeVoicings({ selected: {}, custom: {} }, data.selected, data.custom);
     return { sheet, selected, custom };

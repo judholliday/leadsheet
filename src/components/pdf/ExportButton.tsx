@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useLeadSheetStore } from '../../store/leadSheetStore';
 import { getSelectedPosition, useVoicingStore } from '../../store/voicingStore';
+import { loadChordLibrary } from '../../lib/guitar';
 
 export function ExportButton() {
   const [isExporting, setIsExporting] = useState(false);
@@ -12,6 +13,7 @@ export function ExportButton() {
       const [{ pdf }, { LeadSheetPDFDocument }] = await Promise.all([
         import('@react-pdf/renderer'),
         import('./PDFDocument'),
+        loadChordLibrary(),
       ]);
       const { leadSheet } = useLeadSheetStore.getState();
       const { selected, custom } = useVoicingStore.getState();

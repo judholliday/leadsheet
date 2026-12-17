@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import { FretboardDiagram } from './FretboardDiagram';
 import { DIAGRAM_SIZES, type DiagramSize } from './diagramSizes';
 import { getVoicings, useVoicingStore } from '../../store/voicingStore';
+import { useChordLibrary } from '../../hooks/useChordLibrary';
 
 interface ChordDiagramProps {
   chordName: string;
@@ -29,9 +30,12 @@ export function ChordDiagram({
   const select = useVoicingStore((s) => s.select);
   const openEditor = useVoicingStore((s) => s.openEditor);
 
+  const libraryLoaded = useChordLibrary();
   const voicings = useMemo(
     () => getVoicings(chordName, customForChord ? { [chordName]: customForChord } : {}),
-    [chordName, customForChord]
+    // The library arriving changes the shapes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [chordName, customForChord, libraryLoaded]
   );
 
   const index = selectedIndex < voicings.length ? selectedIndex : 0;

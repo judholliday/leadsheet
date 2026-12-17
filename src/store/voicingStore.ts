@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import {
+  loadChordLibrary,
   getSelectedPosition,
   getVoicings,
   type ChordPosition,
@@ -162,8 +163,11 @@ export const useVoicingStore = create<VoicingState>()(
           return { custom, selected: { ...s.selected, [chordName]: next } };
         }),
 
+      // Choices from a file are matched against the library's shapes, so wait for it.
       merge: (selected, custom) =>
-        set((s) => ({ ...mergeVoicings(s, selected, custom), editor: null })),
+        void loadChordLibrary()
+          .catch(() => {})
+          .then(() => set((s) => ({ ...mergeVoicings(s, selected, custom), editor: null }))),
       openEditor: (target) => set({ editor: target }),
       closeEditor: () => set({ editor: null }),
     }),

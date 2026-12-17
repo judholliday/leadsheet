@@ -5,6 +5,7 @@ import App from './App.tsx'
 import { ErrorBoundary } from './components/layout/ErrorBoundary'
 import { SharedView } from './components/share/SharedView'
 import { SHARE_PREFIX } from './lib/share'
+import { loadChordLibrary } from './lib/guitar'
 
 // A share link opens the song read-only instead of the editor.
 const shared = window.location.hash.startsWith(SHARE_PREFIX) ? window.location.hash : null
@@ -22,6 +23,9 @@ createRoot(document.getElementById('root')!).render(
     </ErrorBoundary>
   </StrictMode>,
 )
+
+// Chord shapes are a separate download: start it now, after the page has started drawing.
+loadChordLibrary().catch((err) => console.warn('Chord shapes not available:', err))
 
 // Keep a copy of the app on the device, so it opens without a connection.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Measure, MeasureForm } from '../../types';
-import { MAX_ENDING, MAX_REPEAT_TIMES, MAX_SECTION_LENGTH, SECTION_SUGGESTIONS } from '../../lib/sheet/form';
+import { MAX_ENDING, MAX_LYRICS_LENGTH, MAX_REPEAT_TIMES, MAX_SECTION_LENGTH, SECTION_SUGGESTIONS } from '../../lib/sheet/form';
 
 interface BarFormControlsProps {
   measure: Measure;
@@ -11,6 +11,7 @@ interface BarFormControlsProps {
 export function BarFormControls({ measure, onChange }: BarFormControlsProps) {
   // Kept here so spaces typed mid-word survive (the store trims the label).
   const [section, setSection] = useState(measure.section ?? '');
+  const [lyrics, setLyrics] = useState(measure.lyrics ?? '');
 
   return (
     <fieldset className="flex flex-col gap-2 border-t border-gray-200 pt-2 text-xs text-gray-700">
@@ -34,6 +35,21 @@ export function BarFormControls({ measure, onChange }: BarFormControlsProps) {
             <option key={s} value={s} />
           ))}
         </datalist>
+      </label>
+
+      <label className="flex items-center gap-2">
+        <span className="w-14 font-semibold text-gray-600">Lyrics</span>
+        <input
+          type="text"
+          value={lyrics}
+          maxLength={MAX_LYRICS_LENGTH}
+          onChange={(e) => {
+            setLyrics(e.target.value);
+            onChange({ lyrics: e.target.value });
+          }}
+          placeholder="Words sung in this bar"
+          className="flex-1 px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-green-500"
+        />
       </label>
 
       <div className="flex items-center gap-2">

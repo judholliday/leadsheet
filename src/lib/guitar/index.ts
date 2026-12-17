@@ -1,4 +1,3 @@
-import guitarDb from '@tombatossals/chords-db/lib/guitar.json';
 import { Chord } from 'tonal';
 
 interface ChordPosition {
@@ -22,7 +21,39 @@ interface GuitarDb {
   chords: Record<string, ChordData[]>;
 }
 
-const db = guitarDb as GuitarDb;
+/**
+ * The chord-shape library is a big download of its own, fetched just after
+ * the page shows (see loadChordLibrary). Until it arrives, chords have only
+ * their custom shapes.
+ */
+let db: GuitarDb | null = null;
+let loading: Promise<void> | null = null;
+const listeners = new Set<() => void>();
+
+/** Fetch the chord-shape library, once. Resolves when it's ready. */
+export function loadChordLibrary(): Promise<void> {
+  loading ??= import('@tombatossals/chords-db/lib/guitar.json').then(
+    (module) => {
+      db = (module.default ?? module) as unknown as GuitarDb;
+      builtInCache.clear();
+      for (const listener of listeners) listener();
+    },
+    (error) => {
+      // Try again next time (it fails when offline before it was ever kept).
+      loading = null;
+      throw error;
+    }
+  );
+  return loading;
+}
+
+export const chordLibraryLoaded = () => db !== null;
+
+/** Call `listener` when the library arrives; returns a function to stop. */
+export function onChordLibraryLoaded(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
 
 /**
  * Chord symbol -> chords-db suffix. Keys are the quality part of a symbol
@@ -135,7 +166,7 @@ export function getChordData(chordName: string): ChordData | null {
   const hasBass = rawBass !== undefined;
 
   const key = DB_KEY[normalizeAccidentals(rawRoot)];
-  const keyChords = key ? db.chords[key] : undefined;
+  const keyChords = key && db ? db.chords[key] : undefined;
   if (!keyChords) return null;
 
   const suffix = lookupQuality(quality) ?? lookupQualityViaTonal(`${rawRoot}${quality}`);

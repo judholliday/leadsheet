@@ -48,6 +48,8 @@ function useWidth<T extends HTMLElement>(fallback: number) {
 /** Extra room above every staff for ending brackets and section labels, when the sheet has any. */
 const ENDING_ROOM = 20;
 const SECTION_ROOM = 26;
+/** Extra room under every staff for lyrics, when the sheet has any. */
+const LYRICS_ROOM = 22;
 
 type StaffTop = (line: number) => number;
 
@@ -55,8 +57,9 @@ type StaffTop = (line: number) => number;
 function staffTops(measures: Measure[]) {
   const endingRoom = measures.some((m) => m.ending) ? ENDING_ROOM : 0;
   const formRoom = endingRoom + (measures.some((m) => m.section) ? SECTION_ROOM : 0);
-  const staffTop: StaffTop = (line) => TOP + formRoom + line * (LINE_HEIGHT + formRoom);
-  return { staffTop, endingRoom, formRoom };
+  const lyricsRoom = measures.some((m) => m.lyrics) ? LYRICS_ROOM : 0;
+  const staffTop: StaffTop = (line) => TOP + formRoom + line * (LINE_HEIGHT + formRoom + lyricsRoom);
+  return { staffTop, endingRoom, formRoom, lyricsRoom };
 }
 
 /**
@@ -86,9 +89,9 @@ export function Staff({
     const barsPerLine = barsPerLineFor(width, timeSignature.beats, keySignature, SPACE);
     return layoutStaff(measures, timeSignature.beats, keySignature, { width, space: SPACE, barsPerLine });
   }, [measures, timeSignature.beats, keySignature, width]);
-  const { staffTop, endingRoom } = useMemo(() => staffTops(measures), [measures]);
+  const { staffTop, endingRoom, lyricsRoom } = useMemo(() => staffTops(measures), [measures]);
   const lines = bars.length ? bars[bars.length - 1].line + 1 : 0;
-  const height = staffTop(lines - 1) + STAFF_HEIGHT + 30;
+  const height = staffTop(lines - 1) + STAFF_HEIGHT + 30 + lyricsRoom;
 
   const open = (p: Popover) =>
     setPopover({ ...p, x: Math.max(0, Math.min(p.x, width - POPOVER_WIDTH)) });
@@ -136,6 +139,7 @@ export function Staff({
       <StaffDrawing bars={bars} leadSheet={leadSheet} width={width} height={height} staffTop={staffTop} />
       <FormLabels bars={bars} measures={measures} staffTop={staffTop} endingRoom={endingRoom} />
       <PlayHead bars={bars} staffTop={staffTop} />
+      <Lyrics bars={bars} measures={measures} staffTop={staffTop} onOpen={readOnly ? null : openAdd} />
 
       {/* Click a bar to add a chord to it */}
       {!readOnly && bars.map((bar) => (
@@ -379,6 +383,45 @@ function FormLabels({
           </span>
         )}
       </div>
+    );
+  });
+}
+
+/** Each bar's lyrics under its staff; in the editor, clicking them opens the bar to change them. */
+function Lyrics({
+  bars,
+  measures,
+  staffTop,
+  onOpen,
+}: {
+  bars: BarPlace[];
+  measures: Measure[];
+  staffTop: StaffTop;
+  onOpen: ((bar: BarPlace) => void) | null;
+}) {
+  return bars.map((bar) => {
+    const lyrics = measures[bar.index].lyrics;
+    if (!lyrics) return null;
+    const style = {
+      left: bar.contentX - 4,
+      top: staffTop(bar.line) + STAFF_HEIGHT + 8,
+      width: bar.x + bar.width - bar.contentX - 2,
+    };
+    const className = 'absolute px-0.5 text-left text-[13px] leading-4 text-gray-800 line-clamp-2 break-words';
+    return onOpen ? (
+      <button
+        key={measures[bar.index].id}
+        onClick={() => onOpen(bar)}
+        className={`${className} rounded hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500`}
+        style={style}
+        title="Click to change this bar's lyrics"
+      >
+        {lyrics}
+      </button>
+    ) : (
+      <span key={measures[bar.index].id} className={className} style={style}>
+        {lyrics}
+      </span>
     );
   });
 }

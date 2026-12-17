@@ -3,6 +3,7 @@ import { decodeShare, type SharedSong } from '../../lib/share';
 import { Staff } from '../notation/Staff';
 import { FretboardDiagram } from '../guitar/FretboardDiagram';
 import { getSelectedPosition, getUniqueChordNames } from '../../lib/guitar';
+import { useChordLibrary } from '../../hooks/useChordLibrary';
 import { shapeName, transposeSheet } from '../../lib/sheet/transpose';
 import { useWakeLock } from '../../hooks/useWakeLock';
 import { player } from '../../lib/audio/player';
@@ -63,6 +64,8 @@ const CAPOS = Array.from({ length: 10 }, (_, i) => i);
 function SharedSongView({ song }: { song: SharedSong }) {
   const { selected, custom } = song;
   const narrow = useMediaQuery(NARROW);
+  // Shapes are drawn straight from the library, so redraw when it arrives.
+  useChordLibrary();
   // The reader can move the song to their own key and capo; the link stays as sent.
   const [semitones, setSemitones] = useState(0);
   const [capo, setCapo] = useState(song.sheet.capo ?? 0);
@@ -88,7 +91,8 @@ function SharedSongView({ song }: { song: SharedSong }) {
   // The empty bar the editor keeps at the end for adding chords isn't part of the song.
   const shown = useMemo(() => {
     const measures = [...sheet.measures];
-    while (measures.length > 1 && measures[measures.length - 1].chords.length === 0) measures.pop();
+    const isEmpty = (m: (typeof measures)[number]) => m.chords.length === 0 && !m.lyrics && !m.section;
+    while (measures.length > 1 && isEmpty(measures[measures.length - 1])) measures.pop();
     return { ...sheet, measures };
   }, [sheet]);
   const chords = useMemo(() => getUniqueChordNames(shown.measures), [shown]);

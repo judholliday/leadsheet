@@ -11,6 +11,7 @@ import type { Recording } from '../../lib/audio/decode';
 import { runAnalysis } from '../../lib/audio/runAnalysis';
 import { DEMO_SONGS } from '../../lib/audio/demoSongs';
 import { buildSchedule } from '../../lib/audio/schedule';
+import { loadChordLibrary } from '../../lib/guitar';
 import { renderSchedule } from '../../lib/audio/guitarSynth';
 import { player } from '../../lib/audio/player';
 import { useVoicingStore } from '../../store/voicingStore';
@@ -130,8 +131,8 @@ export function DetectChordsDialog({ onClose }: Props) {
   const handleDemo = async () => {
     const demo = DEMO_SONGS.find((d) => d.id === demoId)!;
     setStep({ kind: 'working', fraction: 0, stage: 'Making demo audio' });
-    // Let the progress message paint before the synth runs.
-    await new Promise((r) => setTimeout(r, 30));
+    // Let the progress message paint before the synth runs; the synth plays guitar shapes.
+    await Promise.all([new Promise((r) => setTimeout(r, 30)), loadChordLibrary()]);
     const schedule = buildSchedule(demo.sheet, { tempo: demo.tempo, bass: true });
     const audio = renderSchedule(schedule, ANALYSIS_SAMPLE_RATE);
     // Half a second of lead-in, like a real recording.

@@ -10,6 +10,7 @@ import { useSongStore } from './store/songStore';
 import { ChordInput } from './components/leadsheet';
 import { VoiceInput, TranscriptDisplay } from './components/voice';
 import { TabEditor } from './components/guitar';
+import { LyricsButton } from './components/leadsheet/LyricsButton';
 import { ExportButton } from './components/pdf';
 import { PlaybackControls } from './components/audio/PlaybackControls';
 import { Staff } from './components/notation/Staff';
@@ -67,6 +68,7 @@ function App() {
               + Add bar
             </button>
             <TransposeMenu />
+            <LyricsButton className={toolButton} />
             <button onClick={saveFile} className={toolButton} title="Download this song as a file">
               Save file
             </button>

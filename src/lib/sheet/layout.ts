@@ -111,7 +111,10 @@ function moveFormToNewBars(old: Measure[], bars: Measure[], fromBeatsPerBar: num
   old.forEach((bar, i) => {
     const { repeatEnd, ...form } = formOf(bar);
     if (Object.keys(form).length) {
-      Object.assign(result[Math.min(last, Math.round((i * fromBeatsPerBar) / toBeatsPerBar))], form);
+      const target = result[Math.min(last, Math.round((i * fromBeatsPerBar) / toBeatsPerBar))];
+      // Two old bars can land on one new bar: keep both bars' words.
+      const lyrics = [target.lyrics, form.lyrics].filter(Boolean).join(' ');
+      Object.assign(target, form, lyrics ? { lyrics } : {});
     }
     // A repeat end belongs to the end of the bar.
     if (repeatEnd) {
@@ -234,4 +237,24 @@ function absorbFollowingRest(items: TimelineItem[], index: number, beats: number
   const take = Math.min(next.beats, beats);
   if (take === next.beats) items.splice(index + 1, 1);
   else items[index + 1] = { kind: 'rest', beats: next.beats - take };
+}
+
+/** The bar the next added chord starts in: after the last chord of the sheet. */
+export function nextChordBar(measures: Measure[], beatsPerBar: number): number {
+  for (let i = measures.length - 1; i >= 0; i--) {
+    const used = measures[i].chords.reduce((sum, c) => sum + c.beats, 0);
+    if (used > 0) return used >= beatsPerBar ? i + 1 : i;
+  }
+  return 0;
+}
+
+/** The last chord of the sheet that isn't a held-over piece of the one before. */
+export function lastChord(measures: Measure[]): { measureIndex: number; chord: ChordEntry } | null {
+  for (let i = measures.length - 1; i >= 0; i--) {
+    const chords = measures[i].chords;
+    for (let j = chords.length - 1; j >= 0; j--) {
+      if (!chords[j].tie) return { measureIndex: i, chord: chords[j] };
+    }
+  }
+  return null;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useLeadSheetStore, DEFAULT_TEMPO } from '../../store/leadSheetStore';
 import { useAudioStore } from '../../store/audioStore';
@@ -127,6 +127,20 @@ export function PlaybackControls() {
     // Stopped while starting, or failed: don't leave the button on "Stop".
     if (!player.playing) setPlaying(false);
   };
+
+  // Play or stop when asked by voice. The latest state is read through a ref,
+  // so a re-render doesn't act on the same request again.
+  const request = useAudioStore((s) => s.request);
+  const latest = useRef({ toggle, isPlaying, hasChords });
+  useEffect(() => {
+    latest.current = { toggle, isPlaying, hasChords };
+  });
+  useEffect(() => {
+    if (!request) return;
+    const { toggle: run, isPlaying: playing, hasChords: canPlay } = latest.current;
+    if (request.kind === 'play' && !playing && canPlay) void run();
+    if (request.kind === 'stop' && playing) void run();
+  }, [request]);
 
   return (
     <div className="flex items-center gap-x-3 gap-y-2 text-sm flex-wrap">

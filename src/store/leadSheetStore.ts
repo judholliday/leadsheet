@@ -37,6 +37,8 @@ interface LeadSheetState {
   removeMeasure: (measureIndex: number) => void;
   /** Set or clear a bar's section label, repeat signs or ending. */
   setMeasureForm: (measureIndex: number, updates: Partial<MeasureForm>) => void;
+  /** Lyrics for every bar, one line each from the first bar; adds bars for extra lines. */
+  setAllLyrics: (lines: string[]) => void;
   setTranscript: (transcript: string) => void;
   /** Returns false (and changes nothing) if the sheet isn't usable. */
   loadLeadSheet: (leadSheet: unknown) => boolean;
@@ -178,6 +180,20 @@ export const useLeadSheetStore = create<LeadSheetState>((set) => ({
       const measures = [...state.leadSheet.measures];
       measures[measureIndex] = withForm(measure, updates);
       return { leadSheet: { ...state.leadSheet, measures } };
+    }),
+
+  setAllLyrics: (lines) =>
+    set((state) => {
+      const trimmed = [...lines];
+      while (trimmed.length && !trimmed[trimmed.length - 1].trim()) trimmed.pop();
+      const measures = [...state.leadSheet.measures];
+      while (measures.length < trimmed.length) measures.push(createEmptyMeasure());
+      return {
+        leadSheet: {
+          ...state.leadSheet,
+          measures: measures.map((m, i) => withForm(m, { lyrics: trimmed[i] ?? '' })),
+        },
+      };
     }),
 
   setTranscript: (transcript) =>

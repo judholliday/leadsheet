@@ -28,6 +28,9 @@ interface AudioState {
   setWithRecording: (on: boolean) => void;
   setCountIn: (on: boolean) => void;
   setLoop: (loop: Partial<AudioState['loop']>) => void;
+  /** A play or stop asked for from elsewhere (voice); the playback controls act on it. */
+  request: { kind: 'play' | 'stop'; seq: number } | null;
+  requestPlayback: (kind: 'play' | 'stop') => void;
 }
 
 export const useAudioStore = create<AudioState>((set) => ({
@@ -45,4 +48,6 @@ export const useAudioStore = create<AudioState>((set) => ({
   setWithRecording: (withRecording) => set({ withRecording }),
   setCountIn: (countIn) => set({ countIn }),
   setLoop: (loop) => set((s) => ({ loop: { ...s.loop, ...loop } })),
+  request: null,
+  requestPlayback: (kind) => set((s) => ({ request: { kind, seq: (s.request?.seq ?? 0) + 1 } })),
 }));

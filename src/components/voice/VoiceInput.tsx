@@ -1,20 +1,20 @@
 import { useCallback, useState } from 'react';
 import { useSpeechRecognition } from '../../hooks/useSpeechRecognition';
 import { useLeadSheetStore } from '../../store/leadSheetStore';
-import { parseVoiceCommand } from '../../lib/chordParser';
 import { parseSpokenChords } from '../../lib/chordParser/spoken';
-import type { TimeSignature } from '../../types';
+import { parseCommand } from '../../lib/chordParser/voiceCommands';
+import { runVoiceCommand, type Feedback } from './runVoiceCommand';
 
-const HINT = 'Say a chord and how long: "C for two beats", "G seven, one bar", "two bars of A minor", "C then G then F".';
+const HINT =
+  'Say a chord and how long: "C for two beats", "G seven, one bar", "C then G then F". ' +
+  'Or "undo", "delete that", "play", "stop", "tempo 90", "chorus", "transpose up". Say "help" for more.';
 
 const describeBeats = (beats: number) => `${beats} beat${beats === 1 ? '' : 's'}`;
 
 export function VoiceInput() {
   const addChords = useLeadSheetStore((s) => s.addChords);
-  const setKeySignature = useLeadSheetStore((s) => s.setKeySignature);
-  const setTimeSignature = useLeadSheetStore((s) => s.setTimeSignature);
   const setTranscript = useLeadSheetStore((s) => s.setTranscript);
-  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
 
   const handleResult = useCallback(
     (text: string, isFinal: boolean) => {
@@ -22,20 +22,11 @@ export function VoiceInput() {
 
       if (!isFinal) return;
 
-      // Try parsing as a voice command first
-      const command = parseVoiceCommand(text);
+      // A command ("undo", "tempo 90", "key of G") is the whole phrase.
+      const command = parseCommand(text);
       if (command) {
-        if (command.type === 'key') {
-          setKeySignature(command.value as string);
-          setFeedback({ ok: true, text: `Key set to ${command.value as string}` });
-          return;
-        }
-        if (command.type === 'time') {
-          const time = command.value as TimeSignature;
-          setTimeSignature(time);
-          setFeedback({ ok: true, text: `Time set to ${time.beats}/${time.noteValue}` });
-          return;
-        }
+        setFeedback(runVoiceCommand(command));
+        return;
       }
 
       const beatsPerBar = useLeadSheetStore.getState().leadSheet.timeSignature.beats;
@@ -51,7 +42,7 @@ export function VoiceInput() {
         setFeedback({ ok: false, text: `Heard "${text}" but found no chord. Try "C for two beats".` });
       }
     },
-    [addChords, setKeySignature, setTimeSignature, setTranscript]
+    [addChords, setTranscript]
   );
 
   const {

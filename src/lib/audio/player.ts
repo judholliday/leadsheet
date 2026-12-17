@@ -4,7 +4,7 @@
  * can hear whether the detected chords match.
  */
 import type { LeadSheet } from '../../types';
-import type { ChordPosition } from '../guitar';
+import { loadChordLibrary, type ChordPosition } from '../guitar';
 import { buildSchedule } from './schedule';
 import type { BeatMarker, Schedule } from './schedule';
 import { noteEndTimes, pluck } from './guitarSynth';
@@ -57,7 +57,8 @@ export class Player {
     this.stop();
     const token = ++this.playToken;
     const ctx = getAudioContext();
-    await ctx.resume();
+    // Chords sound as their guitar shapes, which come from the library.
+    await Promise.all([ctx.resume(), loadChordLibrary().catch(() => {})]);
     // Stop (or another play) was pressed while the audio was starting.
     if (token !== this.playToken) return;
     this.onPosition = options.onPosition;

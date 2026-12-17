@@ -147,3 +147,30 @@ export function staggered(labels: FittedLabel[]): boolean[] {
   const crowded = labels.some((l) => !l.fits);
   return labels.map((_, i) => crowded && i % 2 === 1);
 }
+
+/**
+ * Break text into at most `maxLines` lines of about `maxChars` characters,
+ * at spaces where possible; what doesn't fit ends in "…". For the PDF, which
+ * can't wrap text itself.
+ */
+export function wrapText(text: string, maxChars: number, maxLines: number): string[] {
+  const width = Math.max(1, Math.floor(maxChars));
+  const lines: string[] = [];
+  let rest = text.trim();
+  while (rest && lines.length < maxLines) {
+    if (rest.length <= width) {
+      lines.push(rest);
+      rest = '';
+      break;
+    }
+    const space = rest.lastIndexOf(' ', width);
+    const cut = space > 0 ? space : width;
+    lines.push(rest.slice(0, cut).trimEnd());
+    rest = rest.slice(cut).trimStart();
+  }
+  if (rest && lines.length) {
+    const last = lines[lines.length - 1];
+    lines[lines.length - 1] = (last.length >= width ? last.slice(0, width - 1) : last) + '…';
+  }
+  return lines;
+}

@@ -20,6 +20,8 @@ const NUMBER_WORDS: Record<string, string> = {
   sixth: '6', seventh: '7', ninth: '9', eleventh: '11', thirteenth: '13',
 };
 
+const TENS: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+
 // What speech recognition writes when it hears a note letter on its own.
 const SOUNDS_LIKE: Record<string, string> = {
   see: 'c', sea: 'c', si: 'c',
@@ -40,16 +42,42 @@ const isBar = (w?: string) => !!w && /^(bars?|measures?)$/.test(w);
 const isNumber = (w?: string) => !!w && /^\d+$/.test(w);
 
 /** Lowercase words with number words as digits and common mishearings fixed. */
-function toWords(text: string): string[] {
-  const words = text
+export function toWords(text: string): string[] {
+  const raw = text
     .toLowerCase()
     .replace(/♯/g, '#')
     .replace(/♭/g, 'b')
     .replace(/[.,!?;:"“”()]/g, ' ')
     .replace(/(\w)-(\w)/g, '$1 $2')
     .split(/\s+/)
-    .filter(Boolean)
-    .map((w) => NUMBER_WORDS[w] ?? SOUNDS_LIKE[w] ?? w);
+    .filter(Boolean);
+  // "ninety five" is 95; "one hundred and twenty" is 120.
+  const words: string[] = [];
+  const push = (word: string) => {
+    // "100 20" (from "one hundred twenty") is 120.
+    const last = Number(words[words.length - 1]);
+    if (last >= 100 && last % 100 === 0 && /^\d\d?$/.test(word)) words[words.length - 1] = String(last + Number(word));
+    else words.push(word);
+  };
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i] === 'hundred') {
+      const before = Number(words[words.length - 1]);
+      const hundreds = (before >= 1 && before <= 9 ? before : 1) * 100;
+      if (before >= 1 && before <= 9) words.pop();
+      else if (words[words.length - 1] === 'a') words.pop();
+      if (raw[i + 1] === 'and') i++;
+      words.push(String(hundreds));
+      continue;
+    }
+    const tens = TENS[raw[i]];
+    if (tens) {
+      const unit = Number(NUMBER_WORDS[raw[i + 1]]);
+      if (unit >= 1 && unit <= 9) i++;
+      push(String(tens + (unit >= 1 && unit <= 9 ? unit : 0)));
+    } else {
+      push(NUMBER_WORDS[raw[i]] ?? SOUNDS_LIKE[raw[i]] ?? raw[i]);
+    }
+  }
 
   const out: string[] = [];
   for (let i = 0; i < words.length; i++) {

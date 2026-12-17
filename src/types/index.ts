@@ -28,6 +28,8 @@ export interface MeasureForm {
   repeatEnd?: number;
   /** The bar is under a numbered ending (volta): played only on that pass. */
   ending?: number;
+  /** Words sung over this bar, shown under it. */
+  lyrics?: string;
 }
 
 export interface Measure extends MeasureForm {

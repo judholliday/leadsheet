@@ -18,7 +18,7 @@ import { diagramFretCount } from '../../lib/guitar/tab';
 import { G_CLEF_PATH, clefTransform, keySignaturePaths, keySignatureSpaces, repeatSign, slashPoints } from '../../lib/sheet/engraving';
 import { endingSpan } from '../../lib/sheet/form';
 import { shapeName } from '../../lib/sheet/transpose';
-import { fitLabel, layoutStaff, staggered, type BarPlace } from '../../lib/sheet/staffLayout';
+import { fitLabel, layoutStaff, staggered, wrapText, type BarPlace } from '../../lib/sheet/staffLayout';
 
 const styles = StyleSheet.create({
   page: {
@@ -158,6 +158,11 @@ function PDFStaffNotation({ leadSheet }: { leadSheet: LeadSheet }) {
 /** Extra height above a line for ending brackets and for section labels, if it has any. */
 const ENDING_ROOM = 11;
 const SECTION_ROOM = 13;
+/** Extra height under a line for its lyrics, if it has any. */
+const LYRICS_ROOM = 16;
+const LYRICS_SIZE = 8;
+/** Average Helvetica character width at size 1. */
+const LYRICS_CHAR_WIDTH = 0.5;
 
 function PDFStaffLine({ bars, leadSheet }: { bars: BarPlace[]; leadSheet: LeadSheet }) {
   const space = STAFF.SPACE;
@@ -165,6 +170,7 @@ function PDFStaffLine({ bars, leadSheet }: { bars: BarPlace[]; leadSheet: LeadSh
   const hasEnding = bars.some((b) => measures[b.index].ending);
   const hasSection = bars.some((b) => measures[b.index].section);
   const formRoom = (hasEnding ? ENDING_ROOM : 0) + (hasSection ? SECTION_ROOM : 0);
+  const lyricsRoom = bars.some((b) => measures[b.index].lyrics) ? LYRICS_ROOM : 0;
   const top = STAFF.TOP + formRoom;
   const bottom = top + 4 * space;
   const last = bars[bars.length - 1];
@@ -174,7 +180,7 @@ function PDFStaffLine({ bars, leadSheet }: { bars: BarPlace[]; leadSheet: LeadSh
   const timeX = keyX + keySignatureSpaces(leadSheet.keySignature) * space + 0.5 * space;
 
   return (
-    <Svg height={STAFF.HEIGHT + formRoom} width={STAFF.WIDTH + 2}>
+    <Svg height={STAFF.HEIGHT + formRoom + lyricsRoom} width={STAFF.WIDTH + 2}>
       {[0, 1, 2, 3, 4].map((i) => (
         <Line key={i} x1={0} y1={top + i * space} x2={end} y2={top + i * space} stroke="#000" strokeWidth={0.5} />
       ))}
@@ -219,6 +225,16 @@ function PDFStaffLine({ bars, leadSheet }: { bars: BarPlace[]; leadSheet: LeadSh
             {bar.slashX.map((cx, i) => (
               <Polygon key={i} points={slashPoints(cx, top, space)} fill="#000" />
             ))}
+            {measure.lyrics &&
+              wrapText(
+                measure.lyrics,
+                (right - bar.contentX - ((measure.repeatEnd ?? 0) > 2 ? 16 : 2)) / (LYRICS_SIZE * LYRICS_CHAR_WIDTH),
+                2
+              ).map((line, i) => (
+                <Text key={`lyrics-${i}`} x={bar.contentX - 2} y={bottom + 11 + i * 10} style={{ fontSize: LYRICS_SIZE }}>
+                  {line}
+                </Text>
+              ))}
             {bar.chords.map((c, i) => (
               <Text
                 key={c.chord.id}
