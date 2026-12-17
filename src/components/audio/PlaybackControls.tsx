@@ -136,6 +136,10 @@ export function PlaybackControls() {
     latest.current = { toggle, isPlaying, hasChords };
   });
   useEffect(() => {
+    useAudioStore.setState({ togglePlayback: () => void latest.current.toggle() });
+    return () => useAudioStore.setState({ togglePlayback: null });
+  }, []);
+  useEffect(() => {
     if (!request) return;
     const { toggle: run, isPlaying: playing, hasChords: canPlay } = latest.current;
     if (request.kind === 'play' && !playing && canPlay) void run();

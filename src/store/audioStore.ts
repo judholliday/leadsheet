@@ -31,6 +31,11 @@ interface AudioState {
   /** A play or stop asked for from elsewhere (voice); the playback controls act on it. */
   request: { kind: 'play' | 'stop'; seq: number } | null;
   requestPlayback: (kind: 'play' | 'stop') => void;
+  /**
+   * Play or stop, from a button elsewhere (the folded toolbar). Set by the
+   * playback controls; called straight from a tap so phones allow the sound.
+   */
+  togglePlayback: (() => void) | null;
 }
 
 export const useAudioStore = create<AudioState>((set) => ({
@@ -49,5 +54,6 @@ export const useAudioStore = create<AudioState>((set) => ({
   setCountIn: (countIn) => set({ countIn }),
   setLoop: (loop) => set((s) => ({ loop: { ...s.loop, ...loop } })),
   request: null,
+  togglePlayback: null,
   requestPlayback: (kind) => set((s) => ({ request: { kind, seq: (s.request?.seq ?? 0) + 1 } })),
 }));

@@ -8,11 +8,7 @@ import { useAudioStore } from '../../store/audioStore';
 import { lastChord, nextChordBar } from '../../lib/sheet/layout';
 import { semitonesBetween } from '../../lib/sheet/transpose';
 import { MAX_TEMPO, MIN_TEMPO, VOICE_HELP, type VoiceCommand } from '../../lib/chordParser/voiceCommands';
-
-export interface Feedback {
-  ok: boolean;
-  text: string;
-}
+import type { Feedback } from '../../store/voiceStore';
 
 export function runVoiceCommand(command: VoiceCommand): Feedback {
   const sheetStore = useLeadSheetStore.getState();

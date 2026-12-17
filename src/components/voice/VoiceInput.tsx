@@ -1,9 +1,10 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect } from 'react';
 import { useSpeechRecognition } from '../../hooks/useSpeechRecognition';
 import { useLeadSheetStore } from '../../store/leadSheetStore';
 import { parseSpokenChords } from '../../lib/chordParser/spoken';
 import { parseCommand } from '../../lib/chordParser/voiceCommands';
-import { runVoiceCommand, type Feedback } from './runVoiceCommand';
+import { runVoiceCommand } from './runVoiceCommand';
+import { useVoiceStore, type Feedback } from '../../store/voiceStore';
 
 const HINT =
   'Say a chord and how long: "C for two beats", "G seven, one bar", "C then G then F". ' +
@@ -14,7 +15,8 @@ const describeBeats = (beats: number) => `${beats} beat${beats === 1 ? '' : 's'}
 export function VoiceInput() {
   const addChords = useLeadSheetStore((s) => s.addChords);
   const setTranscript = useLeadSheetStore((s) => s.setTranscript);
-  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const feedback = useVoiceStore((s) => s.feedback);
+  const setFeedback = (next: Feedback) => useVoiceStore.setState({ feedback: next });
 
   const handleResult = useCallback(
     (text: string, isFinal: boolean) => {
@@ -54,6 +56,16 @@ export function VoiceInput() {
     onResult: handleResult,
     continuous: true,
   });
+
+  // Shared so the folded toolbar can show and work the mic.
+  useEffect(() => {
+    useVoiceStore.setState({ listening: isListening });
+  }, [isListening]);
+  useEffect(() => {
+    if (!isSupported) return;
+    useVoiceStore.setState({ toggle: toggleListening });
+    return () => useVoiceStore.setState({ toggle: null });
+  }, [isSupported, toggleListening]);
 
   if (!isSupported) {
     return (

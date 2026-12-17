@@ -5,6 +5,8 @@ import { UndoRedo } from './components/layout/UndoRedo';
 import { TransposeMenu } from './components/layout/TransposeMenu';
 import { SongsPanel } from './components/layout/SongsPanel';
 import { MoreMenu } from './components/layout/MoreMenu';
+import { FoldedBar } from './components/layout/FoldedBar';
+import { NARROW, useMediaQuery } from './hooks/useMediaQuery';
 import { ShareButton } from './components/share/ShareButton';
 import { useSongStore } from './store/songStore';
 import { ChordInput } from './components/leadsheet';
@@ -35,6 +37,18 @@ function App() {
   );
   const [songsOpen, setSongsOpen] = useState(false);
 
+  // On a phone the controls can fold away, leaving a slim bar, so the music
+  // gets the screen. They're hidden rather than removed, so playback and
+  // listening carry on.
+  const narrow = useMediaQuery(NARROW);
+  const [folded, setFolded] = useState(() => localStorage.getItem(FOLD_KEY) === '1');
+  const fold = (next: boolean) => {
+    setFolded(next);
+    localStorage.setItem(FOLD_KEY, next ? '1' : '0');
+    window.scrollTo({ top: 0 });
+  };
+  const hideControls = narrow && folded;
+
   // Auto-save to localStorage on changes
   useEffect(() => {
     try {
@@ -50,7 +64,9 @@ function App() {
 
   return (
     <div className="min-h-screen bg-gray-100 flex flex-col">
-      <Header />
+      {hideControls && <FoldedBar onUnfold={() => fold(false)} />}
+      <div className={hideControls ? 'hidden' : 'contents'}>
+      <Header onFold={narrow ? () => fold(true) : undefined} />
       <div className="bg-gray-50 border-b border-gray-200 px-3 sm:px-6 py-2 flex flex-col gap-2">
         <div className="flex items-center gap-2 flex-wrap">
           <button onClick={() => setSongsOpen(true)} className={`${toolButton} font-semibold`}>
@@ -84,12 +100,13 @@ function App() {
 
         <PlaybackControls />
       </div>
+      </div>
 
       <div className="flex-1 flex">
         {/* Main content area */}
         <div className="flex-1 flex flex-col min-w-0">
           {/* Voice and text input */}
-          <div className="bg-white border-b border-gray-200 px-3 sm:px-6 py-3 sm:py-4">
+          <div className={`bg-white border-b border-gray-200 px-3 sm:px-6 py-3 sm:py-4 ${hideControls ? 'hidden' : ''}`}>
             <div className="flex flex-col gap-3 sm:gap-4">
               <div className="flex items-center gap-4 flex-wrap">
                 <VoiceInput />
@@ -120,6 +137,8 @@ function App() {
 }
 
 export default App;
+
+const FOLD_KEY = 'leadsheet-controls-folded';
 
 const toolButton =
   'px-3 py-1.5 text-sm whitespace-nowrap bg-white border border-gray-300 rounded hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500';

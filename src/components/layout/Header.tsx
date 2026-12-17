@@ -4,7 +4,8 @@ import { useShallow } from 'zustand/react/shallow';
 
 const KEYS = ['C', 'G', 'D', 'A', 'E', 'B', 'F#', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F'];
 
-export function Header() {
+/** Title, key, capo and time. `onFold`, on a phone, adds a button to fold the controls away. */
+export function Header({ onFold }: { onFold?: () => void }) {
   const { leadSheet, setTitle, setKeySignature, setTimeSignature, setCapo } = useLeadSheetStore(
     useShallow((s) => ({
       leadSheet: s.leadSheet,
@@ -18,6 +19,7 @@ export function Header() {
   return (
     <header className="bg-white border-b border-gray-200 px-3 sm:px-6 py-2 sm:py-4">
       <div className="flex items-center justify-between gap-x-4 gap-y-1 flex-wrap">
+        <div className="min-w-0 flex-1 basis-full sm:basis-auto flex items-center gap-2">
         <input
           type="text"
           value={leadSheet.title}
@@ -26,6 +28,17 @@ export function Header() {
           placeholder="Untitled Lead Sheet"
           aria-label="Title"
         />
+        {onFold && (
+          <button
+            onClick={onFold}
+            aria-expanded={true}
+            className="shrink-0 px-2.5 py-1 text-sm text-gray-700 bg-white border border-gray-300 rounded hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            title="Fold the controls away to give the music more room"
+          >
+            Hide ▴
+          </button>
+        )}
+        </div>
 
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2">
