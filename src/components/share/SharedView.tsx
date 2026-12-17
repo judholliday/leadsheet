@@ -4,6 +4,7 @@ import { Staff } from '../notation/Staff';
 import { FretboardDiagram } from '../guitar/FretboardDiagram';
 import { getSelectedPosition, getUniqueChordNames } from '../../lib/guitar';
 import { useChordLibrary } from '../../hooks/useChordLibrary';
+import { useShapesOpen } from '../../hooks/useShapesOpen';
 import { shapeName, transposeSheet } from '../../lib/sheet/transpose';
 import { useWakeLock } from '../../hooks/useWakeLock';
 import { player } from '../../lib/audio/player';
@@ -66,6 +67,7 @@ function SharedSongView({ song }: { song: SharedSong }) {
   const narrow = useMediaQuery(NARROW);
   // Shapes are drawn straight from the library, so redraw when it arrives.
   useChordLibrary();
+  const shapes = useShapesOpen();
   // The reader can move the song to their own key and capo; the link stays as sent.
   const [semitones, setSemitones] = useState(0);
   const [capo, setCapo] = useState(song.sheet.capo ?? 0);
@@ -230,11 +232,19 @@ function SharedSongView({ song }: { song: SharedSong }) {
         <Staff leadSheet={shown} readOnly scale={stage ? (narrow ? 1.25 : 1.6) : 1} />
 
         {chords.length > 0 && (
-          <section className="mt-4 rounded-lg border border-gray-200 bg-white p-3 sm:p-4">
-            <h2 className="text-sm font-semibold text-gray-700 mb-3">
-              Chord shapes{sheet.capo ? ` (capo ${sheet.capo})` : ''}
-            </h2>
-            <div className="flex flex-wrap gap-3 sm:gap-5">
+          <details
+            className="mt-4 rounded-lg border border-gray-200 bg-white"
+            open={shapes.open}
+            onToggle={shapes.onToggle}
+          >
+            <summary className="cursor-pointer select-none px-3 sm:px-4 py-2.5 text-sm font-semibold text-gray-700">
+              Chord shapes{' '}
+              <span className="font-normal text-gray-500">
+                ({chords.length}
+                {sheet.capo ? `, capo ${sheet.capo}` : ''})
+              </span>
+            </summary>
+            <div className="flex flex-wrap gap-3 sm:gap-5 px-3 sm:px-4 pb-4">
               {chords.map((name) => {
                 const shape = shapeName(name, sheet.capo, sheet.keySignature);
                 const position = getSelectedPosition(shape, selected, custom);
@@ -253,7 +263,7 @@ function SharedSongView({ song }: { song: SharedSong }) {
                 );
               })}
             </div>
-          </section>
+          </details>
         )}
       </main>
 

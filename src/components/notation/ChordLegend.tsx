@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { ChordDiagram } from '../guitar/ChordDiagram';
 import { getUniqueChordNames } from '../../lib/guitar';
 import { NARROW, useMediaQuery } from '../../hooks/useMediaQuery';
+import { useShapesOpen } from '../../hooks/useShapesOpen';
 import type { Measure } from '../../types';
 import { shapeName } from '../../lib/sheet/transpose';
 
@@ -20,11 +21,7 @@ export function ChordLegend({ measures, keySignature, capo }: ChordLegendProps) 
   // Smaller diagrams on a phone, so a few fit across.
   const narrow = useMediaQuery(NARROW);
 
-  // Open by default on a big screen, closed on a phone; remembered once changed.
-  const [open, setOpen] = useState(() => {
-    const saved = localStorage.getItem(OPEN_KEY);
-    return saved === null ? !window.matchMedia(NARROW).matches : saved === '1';
-  });
+  const { open, onToggle } = useShapesOpen();
 
   if (uniqueChords.length === 0) {
     return null;
@@ -34,11 +31,7 @@ export function ChordLegend({ measures, keySignature, capo }: ChordLegendProps) 
     <details
       className="chord-legend mt-4 sm:mt-6 rounded-lg border border-gray-200 bg-white"
       open={open}
-      onToggle={(e) => {
-        const isOpen = (e.currentTarget as HTMLDetailsElement).open;
-        setOpen(isOpen);
-        localStorage.setItem(OPEN_KEY, isOpen ? '1' : '0');
-      }}
+      onToggle={onToggle}
     >
       <summary className="cursor-pointer select-none px-3 sm:px-4 py-2.5 text-sm font-semibold text-gray-700">
         Chord shapes <span className="font-normal text-gray-500">({uniqueChords.length}{capo ? `, capo ${capo}` : ''})</span>
@@ -70,5 +63,3 @@ export function ChordLegend({ measures, keySignature, capo }: ChordLegendProps) 
     </details>
   );
 }
-
-const OPEN_KEY = 'leadsheet-chord-shapes-open';
